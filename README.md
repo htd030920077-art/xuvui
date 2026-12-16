@@ -51,6 +51,12 @@ Firestore có hạn mức cho gói Spark; lượng đọc/ghi thực tế phụ 
 
 Các collection game mới: `chickenFarms/{uid}`, `chickenFarms/{uid}/events`, `chickenFriends/{referrer}/users`, `chickenWithdrawals`, `chickenFarmSettings/config`. Không đọc/ghi Realtime Database cũ. Không tự chuyển mật khẩu, số dư, gà hoặc nhiệm vụ từ hệ thống cũ hay SQLite sang Firestore. Không trộn số dư của hai backend.
 
+### Đăng toàn bộ Rules V8 bằng Cloud Shell
+
+Trong [Cloud Shell](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2Fhtd030920077-art%2Fxuvui.git&cloudshell_git_branch=main&cloudshell_workspace=.&project=xuvui-9175f) đã mở thư mục dự án, chạy `node rules.mjs publish` bằng tài khoản Google có quyền quản lý Rules. Lệnh sử dụng phiên Google Cloud hiện có, không yêu cầu dán mã đăng nhập Firebase CLI. Chọn Authorize nếu Google yêu cầu. Không chia sẻ đường dẫn đăng nhập hay mã ủy quyền.
+
+Lệnh thay toàn bộ Rules Firestore mặc định của `xuvui-9175f`. Nếu có ứng dụng khác dùng chung Firestore, đối chiếu và hợp nhất quy tắc trước. Công cụ lưu bản cũ vào `~/xu-vui-rules-*.json`, kiểm tra biên dịch qua Firebase Rules API và đọc lại nội dung sau khi đăng. Lưu bản sao ra khỏi phiên Cloud Shell tạm thời. Khi cần khôi phục, chọn phiên bản trước trong lịch sử Rules trên Firebase Console hoặc dùng nội dung cũ trong `source.files` của bản sao lưu. Lệnh không chỉnh dữ liệu hay bật chi trả. Kiểm tra bản đang dùng trong Firebase Console bằng hai dấu hiệu ở đầu và cuối tệp `XU VUI V8` và `XU VUI V8 END`.
+
 ## Google Authentication
 
 [Firebase Authentication → Sign-in method](https://console.firebase.google.com/project/xuvui-9175f/authentication/providers): bật **Google**, chọn email hỗ trợ và lưu. Trong **Authentication → Settings → Authorized domains**, thêm `htd030920077-art.github.io`; thêm tên miền riêng nếu đang dùng. Chỉ nhập hostname. `localhost` cần thêm riêng nếu thử Google trên máy cá nhân.

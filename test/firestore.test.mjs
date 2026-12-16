@@ -155,5 +155,54 @@ test('Firestore game rules enforce farm and wallet on the server',async t=>{
       assert.equal(race.filter(r=>r.status==='fulfilled').length,1)
       assert.equal((await admin.listGifts()).find(g=>g.code==='SINGLE').used,1)
     });
+    await t.test('V8 private data, mine aliases and plain-text chat',async()=>{
+      const {mineStore}=await import('../public/mine-store.js');
+      const a=await farm('farmer-new'), b=await farm('second-new');
+      const A=mineStore(a.api.mine), B=mineStore(b.api.mine);
+      await assert.rejects(A.join('Hoa Đào'));
+      await a.api.load();await b.api.load();
+      await A.join('Hoa Đào');
+      await assert.rejects(B.join('hoa đào'));
+      await B.join('Sơn');
+      await assertFails(sdk.getDocs(sdk.collection(a.db,'minerNames')));
+      await assertFails(sdk.getDocs(sdk.collection(a.db,'chickenFarms')));
+      await assertFails(sdk.getDocs(sdk.collection(a.db,'chickenFarmSettings')));
+      const chat=sdk.collection(a.db,'minerChat');
+      const msg=(text,name='Hoa Đào')=>sdk.addDoc(chat,{uid:'farmer-new',name,text,at:sdk.serverTimestamp()});
+      for (const s of ['    ','https://abc.test','a'.repeat(101)]) await assertFails(msg(s));
+      await assertFails(msg('Xin chào','Sơn'));
+      await msg('A'.repeat(100));
+      const feed=await sdk.getDocs(sdk.query(sdk.collection(b.db,'minerChat'),sdk.orderBy('at','desc'),sdk.limit(40)));
+      assert.ok(feed.docs.some(d=>d.data().name==='Hoa Đào'));
+      await assertFails(sdk.getDocs(chat));
+      await assertFails(sdk.updateDoc(sdk.doc(a.db,'miners','farmer-new'),{op:'bank',arg:999,coins:999}));
+      await assertFails(sdk.updateDoc(sdk.doc(a.db,'miners','farmer-new'),{op:'slot',arg:0,slots:20}));
+    });
+    await t.test('V8 exchange binding, stock and spending limits',async()=>{
+      const {mineStore}=await import('../public/mine-store.js');
+      const a=await farm('farmer-new'), A=mineStore(a.api.mine);
+      await seed('farmer-new',{coins:100000});
+      await A.act({},'bank',90000);
+      const me=sdk.doc(a.db,'miners','farmer-new');
+      const current=async()=>(await sdk.getDoc(me)).data();
+      for (let i=0;i<12;i++) await A.act({},'slot',0);
+      assert.equal((await current()).slots,20);
+      await assertFails(sdk.updateDoc(me,{op:'slot',arg:0,slots:21,coins:25000}));
+      for(const k of [6,7,8,9,10]){
+        await A.act({},'buy',k);
+        await A.act({},'use',k);
+      }
+      await A.act({},'buy',11);await A.act({},'wear',11);
+      const offer={a:'farmer-new',b:'second-new',members:['farmer-new','second-new'],from:'Hoa Đào',to:'Sơn',give:'11',want:'-',amount:300,status:'open',at:sdk.serverTimestamp()};
+      await assertFails(sdk.addDoc(sdk.collection(a.db,'minerTrades'),offer));
+      await A.act({},'wear',11);
+      await assertFails(sdk.addDoc(sdk.collection(a.db,'minerTrades'),{...offer,amount:299}));
+      await assertFails(sdk.addDoc(sdk.collection(a.db,'minerTrades'),{...offer,amount:1201}));
+      await sdk.addDoc(sdk.collection(a.db,'minerTrades'),offer);
+      const coins=(await current()).coins;
+      await A.act({},'bank',-coins);
+      assert.equal((await current()).coins,0);
+      assert.equal((await a.api.request('state')).user.coins,10000+coins);
+    });
   } finally {await env.cleanup();}
 });
