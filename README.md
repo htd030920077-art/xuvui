@@ -86,3 +86,7 @@ npm run test:e2e
 `test:firestore` cần Java 21 và dùng project giả lập **demo-xuvui**, cổng 8787; không ghi dự án Firebase thật. Kiểm tra luật chống giả số dư/giờ đẻ, mua khi chưa mở rộng, cấp sai/giá sai, truy cập người khác, tự cấp quản trị, rút sai mức/ngân hàng, xử lý/hoàn xu lặp và dữ liệu khi đăng nhập lại.
 
 API Node kiểm tra di chuyển schema cũ, trứng offline, nâng từng gà, giá cấp 5 và chu kỳ mới, mua/mở rộng, rút và phiên Google. Playwright dùng Chromium (`CHROMIUM_PATH` nếu cần), thử desktop/mobile, ảnh trứng trong ổ, hoạt ảnh, shop và Pages ở `/` lẫn `/xuvui/`. Google được mô phỏng trong kiểm thử tự động; cần kiểm tra OAuth và việc tạo/publish Firestore trên dự án thật sau triển khai.
+
+## Quảng cáo
+
+Các vị trí quảng cáo đã được chuẩn bị nhưng mặc định ẩn vì chưa có tài khoản quảng cáo/nhà tài trợ. `?ad-preview=1` chỉ xem bố cục; không phát quảng cáo hoặc tạo doanh thu. Cấu hình hiện hỗ trợ banner ảnh theo hợp đồng tài trợ trực tiếp, không phải SDK mạng quảng cáo hoặc xem video nhận tiền. Xem [ADVERTISING.md](ADVERTISING.md) về cấu hình, quy định Google liên quan xu đổi tiền và các bước xét duyệt/tích hợp đối tác thật.

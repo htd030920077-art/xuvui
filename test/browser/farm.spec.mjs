@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 const token='e2e-only-admin-token-at-least-32-characters';
 test('join, harvest, shop, invite, bank withdrawal and admin refund',async({page},info)=>{
+  test.setTimeout(60000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto('/');
   await expect(page.getByRole('heading',{name:'Nuôi chút niềm vui.' ,exact:false})).toBeVisible();

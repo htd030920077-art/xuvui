@@ -5,6 +5,8 @@ const assets = {
   '/public/style.css': ['public/style.css','text/css'],
   '/public/app.js': ['public/app.js','text/javascript'],
   '/public/farm.svg': ['public/farm.svg','image/svg+xml'],
+  '/public/advertising.js': ['public/advertising.js','text/javascript'],
+  '/public/ad-config.js': ['public/ad-config.js','text/javascript'],
   '/public/farm-rules.js': ['public/farm-rules.js','text/javascript'],
   '/public/farm-scene.js': ['public/farm-scene.js','text/javascript'],
   '/public/firestore-farm.js': ['public/firestore-farm.js','text/javascript'],

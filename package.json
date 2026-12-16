@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test test/server.test.mjs test/firebase-token.test.mjs",
+    "test": "node --test test/server.test.mjs test/firebase-token.test.mjs test/advertising.test.mjs",
     "test:e2e": "playwright test",
     "test:firestore": "firebase emulators:exec --only firestore --project demo-xuvui \"node --test test/firestore.test.mjs\""
   },
