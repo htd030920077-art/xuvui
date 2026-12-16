@@ -87,5 +87,49 @@ test('Firestore game rules enforce farm and wallet on the server',async t=>{
       await friend.load('farmer-main');assert.equal((await api.request('state')).friendCount,1);
       const restored=await createFirestoreFarm(user('farmer-main'),{db,sdk});state=await restored.load();assert.equal(state.chickens.length,2);assert.equal(state.chickens[0].level,5);assert.equal(state.user.coins,60000);
     });
+
+    await t.test('Mine inventory, money, chat and timed two-party exchange',async()=>{
+      const {mineStore}=await import('../public/mine-store.js');
+      const a=await farm('minerA'),b=await farm('minerB');await a.api.load();await b.api.load();
+      const A=mineStore(a.api.mine),B=mineStore(b.api.mine);
+      const ref=sdk.doc(a.db,'miners','minerA'),read=async()=> (await sdk.getDoc(ref)).data();
+      await A.join('Hà Lan');await B.join('Mây');
+      await assertFails(sdk.getDoc(sdk.doc(b.db,'miners','minerA')));
+      await assertFails(sdk.updateDoc(ref,{coins:999,op:'bank',arg:999}));
+      await seed('minerA',{coins:40000});await seed('minerB',{coins:2000});
+      const act=async(op,k)=>A.act(await read(),op,k);
+      await act('bank',35000);await act('pick',1);await act('pick',2);await act('slot',0);
+      await act('buy',11);await act('wear',11);await act('buy',10);await act('use',10);
+      for(let i=0;i<3;i++){await new Promise(r=>setTimeout(r,300));await act('dig',i)}
+      await assert.rejects(act('dig',0));
+      await act('sell',0);await act('bank',-1);assert.equal((await a.api.request('state')).user.coins,5001);
+      await A.send('Hà Lan','Chào bạn!');
+      await assertFails(sdk.addDoc(sdk.collection(a.db,'minerChat'),{uid:'minerA',name:'Hà Lan',text:'https://test.vn',at:sdk.serverTimestamp()}));
+      await act('wear',11);await B.act({},'bank',1000);
+      await A.offer(await read(),'mây','11','-',500);
+      const list=await sdk.getDocs(sdk.query(sdk.collection(a.db,'minerTrades'),sdk.where('members','array-contains','minerA')));
+      const id=list.docs[0].id;
+      await assert.rejects(A.respond(id,'waiting'));await B.respond(id,'waiting');
+      await assert.rejects(A.respond(id,'done'));
+      await env.withSecurityRulesDisabled(async ctx=>sdk.updateDoc(sdk.doc(ctx.firestore(),'minerTrades',id),{at:sdk.Timestamp.fromMillis(Date.now()-11000)}));
+      await A.respond(id,'done');await assert.rejects(B.respond(id,'done'));
+      assert.equal((await read()).coins,4830);assert.equal((await sdk.getDoc(sdk.doc(b.db,'miners','minerB'))).data().bag['11'],1);
+      await B.offer((await sdk.getDoc(sdk.doc(b.db,'miners','minerB'))).data(),'Hà Lan','11','-',500);
+      const findNew=async()=> (await sdk.getDocs(sdk.query(sdk.collection(a.db,'minerTrades'),sdk.where('members','array-contains','minerA')))).docs.find(d=>d.data().status==='open').id;
+      const canceled=await findNew();await A.respond(canceled,'waiting');await B.respond(canceled,'cancel');
+      await assert.rejects(A.respond(canceled,'done'));
+      await act('buy',14);await A.offer(await read(),'Mây','14','11',0);
+      const swap=await findNew();await B.respond(swap,'waiting');
+      await env.withSecurityRulesDisabled(async ctx=>sdk.updateDoc(sdk.doc(ctx.firestore(),'minerTrades',swap),{at:sdk.Timestamp.fromMillis(Date.now()-11000)}));
+      await B.respond(swap,'done');
+      assert.deepEqual((await read()).bag,{'11':1});
+      const {ore}=await import('../public/mine-core.js');
+      const before=await read(),dug={};let final;
+      for(let i=0;i<1080;i++){const t=ore(before.seed,i);if(t===5&&final===undefined)final=i;else if(t>=0)dug[i]=true;}
+      await env.withSecurityRulesDisabled(async ctx=>sdk.updateDoc(sdk.doc(ctx.firestore(),'miners','minerA'),{dug,last:sdk.Timestamp.fromMillis(Date.now()-20000)}));
+      await act('dig',final);const after=await read();
+      assert.equal(after.round,2);assert.equal(after.coins,before.coins+20);assert.deepEqual(after.bag,{'11':1,'5':1});
+      await assertFails(sdk.updateDoc(ref,{op:'dig',arg:0,'bag.5':500,'dug.0':true,last:sdk.serverTimestamp()}));
+    });
   } finally {await env.cleanup();}
 });
