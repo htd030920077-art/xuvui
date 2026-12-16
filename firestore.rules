@@ -1,23 +1,57 @@
 rules_version = '2';
+// XU VUI V8 · Nông trại, mỏ khoáng sản, bạn bè, ví, rút tiền và giftcode.
+// Dùng cho Cloud Firestore (default). Không cần chuyển dữ liệu từ V7.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function google() { return request.auth != null && request.auth.token.email_verified == true && request.auth.token.firebase.sign_in_provider == 'google.com'; }
+    // 1. Xác thực, quyền quản trị và các kiểm tra dùng chung.
+    function google() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    function owner(uid) { return google() && request.auth.uid == uid; }
     function settingsPath() { return /databases/$(database)/documents/chickenFarmSettings/config; }
-    function admin() { return google() && exists(settingsPath()) && get(settingsPath()).data.adminUid == request.auth.uid; }
+    function admin() {
+      return google() && exists(settingsPath())
+        && get(settingsPath()).data.get('adminUid','') == request.auth.uid;
+    }
+    function keys(m, fields) {
+      return m is map && m.keys().hasAll(fields) && m.keys().hasOnly(fields);
+    }
+    function changedOnly(n,p,fields) { return n.diff(p).affectedKeys().hasOnly(fields); }
+    function balance(value) { return value is int && value >= 0 && value <= 9007199254740991; }
+    function autoId(id) { return id is string && id.matches('^[A-Za-z0-9]{20}$'); }
     function playerPath(uid) { return /databases/$(database)/documents/chickenFarms/$(uid); }
     function withdrawalPath(id) { return /databases/$(database)/documents/chickenWithdrawals/$(id); }
-    function keys(m, names) { return m.keys().hasAll(names) && m.keys().hasOnly(names); }
+    function eventPath(uid,id) { return /databases/$(database)/documents/chickenFarms/$(uid)/events/$(id); }
+    function miner(uid) { return /databases/$(database)/documents/miners/$(uid); }
+
+    match /chickenFarmSettings/config {
+      allow get: if google();
+      allow write: if false;
+    }
+
+    // 2. Nông trại. Chỉ tài khoản mới nhận một gà cấp 0, một ổ và một chỗ.
     function hen(h) {
       return h is map && keys(h,['level','eggsPerBatch','storedEggs','lastLaid'])
         && h.level is int && h.level >= 0 && h.level <= 5
-        && h.eggsPerBatch == 3 * math.pow(2,h.level)
-        && h.storedEggs is int && h.storedEggs >= 0 && h.storedEggs <= 9007199254740991
+        && h.eggsPerBatch is int && h.eggsPerBatch == [3,6,12,24,48,96][h.level]
+        && balance(h.storedEggs)
         && h.lastLaid is timestamp && h.lastLaid <= request.time;
     }
-    function price(level) { return level == 0 ? 3000 : level == 1 ? 9000 : level == 2 ? 27000 : level == 3 ? 81000 : 405000; }
+    function price(level) { return [3000,9000,27000,81000,405000][level]; }
+    function actionOK(a,uid) {
+      return keys(a,['kind','henId','cycles','eventId','withdrawalId'])
+        && a.kind is string && a.henId is string && a.henId.matches('^[0-9]{1,3}$')
+        && a.cycles is int && a.cycles >= 0 && a.cycles <= 2000000
+        && (a.kind in ['collect','upgrade'] || a.cycles == 0)
+        && (a.kind in ['withdraw','refund','paid'] ? autoId(a.withdrawalId) : a.withdrawalId == '')
+        && autoId(a.eventId) && !exists(eventPath(uid,a.eventId))
+        && getAfter(eventPath(uid,a.eventId)).data.createdAt == request.time;
+    }
     function common(d,uid) {
       return keys(d,['schema','coins','nests','capacity','nextExpansionCost','nextHenId','hens','activeWithdrawal','referrer','createdAt','updatedAt','lastAction'])
-        && d.schema == 1 && d.coins is int && d.coins >= 0 && d.coins <= 9007199254740991
+        && d.schema == 1 && balance(d.coins)
         && d.nests is int && d.nests >= 1 && d.nests <= d.capacity
         && d.capacity is int && d.capacity >= 1 && d.capacity <= 100
         && d.nextExpansionCost is int && d.nextExpansionCost >= 1000 && d.nextExpansionCost <= 9007199254740991
@@ -25,12 +59,7 @@ service cloud.firestore {
         && d.activeWithdrawal is string && d.activeWithdrawal.size() <= 128
         && d.referrer is string && d.referrer.size() <= 128 && d.referrer != uid && (d.referrer == '' || d.referrer.matches('^[A-Za-z0-9_-]{1,128}$'))
         && d.createdAt is timestamp && d.updatedAt == request.time
-        && keys(d.lastAction,['kind','henId','cycles','eventId','withdrawalId'])
-        && d.lastAction.kind is string && d.lastAction.henId is string && d.lastAction.henId.size() <= 5
-        && d.lastAction.cycles is int && d.lastAction.cycles >= 0 && d.lastAction.cycles <= 2000000
-        && d.lastAction.eventId is string && d.lastAction.eventId.matches('^[A-Za-z0-9]{20}$')
-        && d.lastAction.withdrawalId is string && d.lastAction.withdrawalId.size() <= 128
-        && getAfter(/databases/$(database)/documents/chickenFarms/$(uid)/events/$(d.lastAction.eventId)).data.createdAt == request.time;
+        && actionOK(d.lastAction,uid);
     }
     function initial(d,uid) {
       return common(d,uid) && d.coins == 0 && d.nests == 1 && d.capacity == 1 && d.nextExpansionCost == 1000
@@ -40,7 +69,7 @@ service cloud.firestore {
         && d.lastAction.kind == 'welcome' && d.lastAction.henId == '0' && d.lastAction.cycles == 0 && d.lastAction.withdrawalId == ''
         && (d.referrer == '' || exists(playerPath(d.referrer)));
     }
-    function changedOnly(n,p,fields) { return n.diff(p).affectedKeys().hasOnly(fields); }
+    // Mỗi giao dịch chỉ cập nhật một gà. Phần lẻ của chu kỳ 60 phút được giữ lại.
     function settleAllowed(n,p,a,upgrade) {
       return a.henId in p.hens && a.henId in n.hens && hen(n.hens[a.henId])
         && n.hens.diff(p.hens).affectedKeys().hasOnly([a.henId]) && n.hens.size() == p.hens.size()
@@ -70,52 +99,177 @@ service cloud.firestore {
         && n.hens[a.henId].level == 0 && n.hens[a.henId].storedEggs == 0 && n.hens[a.henId].lastLaid == request.time
         && n.coins == p.coins-100;
     }
-    function buyNest(n,p) { return changedOnly(n,p,['nests','coins','updatedAt','lastAction']) && p.nests < p.capacity && n.nests == p.nests+1 && n.coins == p.coins-500; }
-    function expand(n,p) { return changedOnly(n,p,['capacity','nextExpansionCost','coins','updatedAt','lastAction']) && n.capacity == p.capacity+1 && n.nextExpansionCost == math.ceil(p.nextExpansionCost*2.5) && n.coins == p.coins-p.nextExpansionCost; }
+
+    function buyNest(n,p) {
+      return changedOnly(n,p,['nests','coins','updatedAt','lastAction'])
+        && p.nests < p.capacity && n.nests == p.nests+1 && n.coins == p.coins-500;
+    }
+    function expand(n,p) {
+      return changedOnly(n,p,['capacity','nextExpansionCost','coins','updatedAt','lastAction'])
+        && n.capacity == p.capacity+1 && n.nextExpansionCost == math.ceil(p.nextExpansionCost*2.5)
+        && n.coins == p.coins-p.nextExpansionCost;
+    }
+
+    // 3. Ví và lịch sử. Một thay đổi số dư phải có đúng một bút toán mới.
+    function mineTransfer(n,p,uid) {
+      let m = getAfter(miner(uid)).data;
+      return changedOnly(n,p,['coins','updatedAt','lastAction'])
+        && m.op == 'bank' && m.arg != 0 && m.arg == p.coins-n.coins
+        && m.coins-get(miner(uid)).data.coins == m.arg;
+    }
     function withdraw(n,p,a,uid) {
       let w = getAfter(withdrawalPath(a.withdrawalId)).data;
       return changedOnly(n,p,['coins','activeWithdrawal','updatedAt','lastAction'])
-        && exists(settingsPath()) && get(settingsPath()).data.withdrawalsEnabled == true
-        && p.activeWithdrawal == '' && n.activeWithdrawal == a.withdrawalId && a.withdrawalId.matches('^[A-Za-z0-9]{20}$')
+        && exists(settingsPath()) && get(settingsPath()).data.get('withdrawalsEnabled',false) == true
+        && p.activeWithdrawal == '' && n.activeWithdrawal == a.withdrawalId && !exists(withdrawalPath(a.withdrawalId))
         && w.userId == uid && w.status == 'pending' && w.createdAt == request.time && n.coins == p.coins-w.coins;
     }
-    // Mining and trading
-    function miner(uid) { return /databases/$(database)/documents/miners/$(uid); }
-    function alias(name) { return /databases/$(database)/documents/minerNames/$(name); }
-    function deal(id) { return /databases/$(database)/documents/minerTrades/$(id); }
-    function mineTransfer(n,p,uid) {
-      let m=getAfter(miner(uid)).data;
-      return changedOnly(n,p,['coins','updatedAt','lastAction']) && m.op=='bank'
-        && m.coins-get(miner(uid)).data.coins==p.coins-n.coins && p.coins!=n.coins;
+    function userUpdate(n,p,uid) {
+      let a = n.lastAction;
+      return common(n,uid) && (
+        (a.kind == 'collect' && collect(n,p,a)) || (a.kind == 'upgrade' && upgrade(n,p,a))
+        || (a.kind == 'buy-chicken' && buyChicken(n,p,a))
+        || (a.kind == 'buy-nest' && buyNest(n,p))
+        || (a.kind == 'expand' && expand(n,p))
+        || (a.kind == 'mine' && mineTransfer(n,p,uid))
+        || (a.kind == 'withdraw' && withdraw(n,p,a,uid))
+      );
     }
-    function validMinerName(name) {
+    function review(n,p,uid) {
+      let a = n.lastAction;
+      let old = get(withdrawalPath(a.withdrawalId)).data;
+      let fresh = getAfter(withdrawalPath(a.withdrawalId)).data;
+      return common(n,uid) && changedOnly(n,p,['coins','activeWithdrawal','updatedAt','lastAction'])
+        && a.withdrawalId == p.activeWithdrawal && p.activeWithdrawal != '' && n.activeWithdrawal == ''
+        && old.userId == uid && old.status == 'pending' && fresh.userId == uid && fresh.updatedAt == request.time
+        && ((a.kind == 'refund' && fresh.status == 'rejected' && n.coins == p.coins+old.coins)
+          || (a.kind == 'paid' && fresh.status == 'paid' && n.coins == p.coins));
+    }
+    function eventOK(uid,id,e) {
+      let farm = getAfter(playerPath(uid)).data;
+      let previous = exists(playerPath(uid)) ? get(playerPath(uid)).data.coins : 0;
+      return keys(e,['kind','coins','note','createdAt'])
+        && e.createdAt == request.time && e.note is string && e.note.size() >= 1 && e.note.size() <= 180
+        && e.coins is int && e.coins == farm.coins-previous
+        && farm.updatedAt == request.time && farm.lastAction.eventId == id
+        && farm.lastAction.kind == e.kind;
+    }
+    match /chickenFarms/{uid} {
+      allow get: if owner(uid) || admin();
+      allow create: if owner(uid) && initial(request.resource.data,uid);
+      allow update: if google() && (request.resource.data.lastAction.kind in ['paid','refund']
+        ? (admin() && review(request.resource.data,resource.data,uid))
+        : (request.auth.uid == uid && userUpdate(request.resource.data,resource.data,uid)));
+      match /events/{id} {
+        allow read: if owner(uid) || admin();
+        allow create: if (owner(uid) || admin()) && eventOK(uid,id,request.resource.data);
+      }
+    }
+
+    // 4. Lời mời chỉ ghi khi tài khoản được tạo, không cộng xu giới thiệu.
+    match /chickenFriends/{referrer}/users/{uid} {
+      allow read: if owner(referrer);
+      allow create: if owner(uid)
+        && keys(request.resource.data,['displayName','createdAt']) && request.resource.data.createdAt == request.time
+        && request.resource.data.displayName is string && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 80
+        && getAfter(playerPath(uid)).data.referrer == referrer && getAfter(playerPath(uid)).data.createdAt == request.time;
+      allow update,delete: if false;
+    }
+
+    // 5. Rút ngân hàng. Mỗi 2.000 VNĐ giữ 20.000 xu. Một lệnh chờ mỗi tài khoản.
+    function bank(code) {
+      return code in [
+        'ABB','ACB','VBA','BAB','BVB','BIDC','BIDV','BNP HCM','BNP HN','BOCHK',
+        'BSP','CAKE','CBB','CIMB','CITIBANK','COOPBANK','CUBHCM','DBS','ESUN','EIB',
+        'GPB','HDB','HLBVN','HSBC','IBK - HCM','IBK - HN','ICBC','IVB','KBank','KEBHANAHCM',
+        'KEBHANAHN','KLB','KBHCM','KBHN','LPB','MB','MBV','MSB','NAB','NCB',
+        'NHB HN','OCB','PGB','PBVN','PVCB','PVDB','STB','SGICB','SCB','SEAB',
+        'SHB','SHBVN','SCVN','TCB','TIMO','TNEX','TPB','Ubank','UOB','VBSP',
+        'VIB','VAB','VIETBANK','VCCB','VCB','ICB','Vikki','VPB','VRB','WVN'
+      ];
+    }
+    function validWithdrawal(w) {
+      return keys(w,['userId','amount','coins','bank','account','holder','status','reference','createdAt','updatedAt'])
+        && w.amount is int && w.amount >= 2000 && w.amount <= 100000000 && w.amount % 2000 == 0 && w.coins == w.amount*10
+        && bank(w.bank) && w.account is string && w.account.matches('^[0-9]{6,30}$')
+        && w.holder is string && w.holder.size() >= 2 && w.holder.size() <= 60 && w.holder.trim().size() >= 2
+        && w.status == 'pending' && w.reference == '' && w.createdAt == request.time && w.updatedAt == request.time;
+    }
+
+    function reserve(id,w) {
+      let f = getAfter(playerPath(w.userId)).data;
+      return validWithdrawal(w) && autoId(id) && f.activeWithdrawal == id
+        && f.updatedAt == request.time && f.lastAction.kind == 'withdraw'
+        && f.lastAction.withdrawalId == id && f.coins == get(playerPath(w.userId)).data.coins-w.coins;
+    }
+    function resolve(id,n,p) {
+      let f = getAfter(playerPath(p.userId)).data;
+      return p.status == 'pending' && changedOnly(n,p,['status','reference','updatedAt'])
+        && n.status in ['paid','rejected'] && n.updatedAt == request.time
+        && n.reference is string && n.reference.trim().size() >= 3 && n.reference.size() <= 120
+        && get(playerPath(p.userId)).data.activeWithdrawal == id && f.activeWithdrawal == ''
+        && f.lastAction.withdrawalId == id && f.updatedAt == request.time
+        && f.lastAction.kind == (n.status == 'paid' ? 'paid' : 'refund');
+    }
+    match /chickenWithdrawals/{id} {
+      allow read: if google() && (resource.data.userId == request.auth.uid || admin());
+      allow create: if owner(request.resource.data.userId) && reserve(id,request.resource.data);
+      allow update: if admin() && resolve(id,request.resource.data,resource.data);
+    }
+
+    // 6. Thợ mỏ, tên duy nhất và trò chuyện công khai giữa các tài khoản Google.
+    function alias(name) { return /databases/$(database)/documents/minerNames/$(name); }
+    // Khớp với toLowerCase() của trình duyệt cả khi lower() chỉ xử lý ASCII.
+    function aliasKey(value) {
+      return value.lower()
+        .replace('Đ','đ')
+        .replace('À','à').replace('Á','á').replace('Ả','ả').replace('Ã','ã').replace('Ạ','ạ')
+        .replace('Ă','ă').replace('Ằ','ằ').replace('Ắ','ắ').replace('Ẳ','ẳ').replace('Ẵ','ẵ').replace('Ặ','ặ')
+        .replace('Â','â').replace('Ầ','ầ').replace('Ấ','ấ').replace('Ẩ','ẩ').replace('Ẫ','ẫ').replace('Ậ','ậ')
+        .replace('È','è').replace('É','é').replace('Ẻ','ẻ').replace('Ẽ','ẽ').replace('Ẹ','ẹ')
+        .replace('Ê','ê').replace('Ề','ề').replace('Ế','ế').replace('Ể','ể').replace('Ễ','ễ').replace('Ệ','ệ')
+        .replace('Ì','ì').replace('Í','í').replace('Ỉ','ỉ').replace('Ĩ','ĩ').replace('Ị','ị')
+        .replace('Ò','ò').replace('Ó','ó').replace('Ỏ','ỏ').replace('Õ','õ').replace('Ọ','ọ')
+        .replace('Ô','ô').replace('Ồ','ồ').replace('Ố','ố').replace('Ổ','ổ').replace('Ỗ','ỗ').replace('Ộ','ộ')
+        .replace('Ơ','ơ').replace('Ờ','ờ').replace('Ớ','ớ').replace('Ở','ở').replace('Ỡ','ỡ').replace('Ợ','ợ')
+        .replace('Ù','ù').replace('Ú','ú').replace('Ủ','ủ').replace('Ũ','ũ').replace('Ụ','ụ')
+        .replace('Ư','ư').replace('Ừ','ừ').replace('Ứ','ứ').replace('Ử','ử').replace('Ữ','ữ').replace('Ự','ự')
+        .replace('Ỳ','ỳ').replace('Ý','ý').replace('Ỷ','ỷ').replace('Ỹ','ỹ').replace('Ỵ','ỵ');
+    }
+    function validMinerName(name,nameKey) {
       return name is string && name.size()<=15 && name.matches('^[a-zA-ZÀ-ÖØ-öø-ÿĂăĐđĨĩŨũƠơƯưẠ-ỹ]+( [a-zA-ZÀ-ÖØ-öø-ÿĂăĐđĨĩŨũƠơƯưẠ-ỹ]+)*$')
-        && !name.lower().replace(' ','').matches('.*(ditme|địtmẹ|dume|đụmẹ|duma|đụmá|concu|concac|concặc|conlon|conlồn|dcm|vcl|fuck|shit|cunt|sex|địt|lồn|cặc|buồi|búcu|chóđẻ|ditcu|concho).*');
+        && !nameKey.replace(' ','').matches('.*(ditme|địtmẹ|dume|đụmẹ|duma|đụmá|concu|concac|concặc|conlon|conlồn|dcm|vcl|fuck|shit|cunt|sex|địt|lồn|cặc|buồi|búcu|chóđẻ|ditcu|concho|ducme|buoi|chodu|chode|loz|matlon|cak|bucu|^dit$|^dm$|^lon$|^cac$|cc$).*');
     }
     match /minerNames/{name} {
       allow get: if google();
       allow create: if google() && keys(request.resource.data,['uid','name'])
-        && request.resource.data.uid==request.auth.uid && request.resource.data.name.lower()==name
+        && request.resource.data.uid==request.auth.uid && aliasKey(request.resource.data.name)==name
         && getAfter(miner(request.auth.uid)).data.name==request.resource.data.name;
     }
     match /minerChat/{id} {
-      allow read: if google();
-      allow create: if google() && chatOK(request.resource.data);
+      allow get: if google();
+      allow list: if google() && request.query.limit <= 40;
+      allow create: if google() && autoId(id) && chatOK(request.resource.data);
       allow delete: if admin();
     }
     function chatOK(m) {
       return keys(m,['uid','name','text','at']) && m.uid==request.auth.uid && m.at==request.time
-        && m.name==get(miner(m.uid)).data.name && m.text is string
+        && m.name==get(miner(m.uid)).data.name && m.text is string && m.text.trim().size() > 0
         && m.text.matches('^[a-zA-ZÀ-ÖØ-öø-ÿĂăĐđĨĩŨũƠơƯưẠ-ỹ0-9 ,!?+()_-]{1,100}$')
         && !m.text.lower().matches('.*(http|www|ftp|mailto).*');
     }
     function initialMiner(m,uid) {
+      let nameKey = aliasKey(m.name);
       return keys(m,['name','seed','round','dug','bag','slots','gear','pick','coins','last','energy','op','arg','trade'])
-        && validMinerName(m.name) && getAfter(alias(m.name.lower())).data.uid==uid
+        && validMinerName(m.name,nameKey) && exists(playerPath(uid))
+        && getAfter(alias(nameKey)).data.uid==uid
+        && getAfter(alias(nameKey)).data.name==m.name
         && m.seed is int && m.seed>=0 && m.seed<10000 && m.round==1 && m.dug=={} && m.bag=={}
         && m.slots==8 && m.gear==['-','-','-','-'] && m.pick==0 && m.coins==0 && m.last==request.time
         && m.energy==null && m.op=='join' && m.arg==0 && m.trade=='';
     }
+
+    // 7. 9 × 120 ô gồm 1.000 khối và 10 hang. Bảng giá trùng với mine-core.js.
     function minePrice(k) {
       return [1,6,9,13,20,50,20,30,25,20,70,600,1500,700,400,1500,3700,2800,1700,5000,9000,8000,4600][int(k)];
     }
@@ -125,7 +279,7 @@ service cloud.firestore {
     }
     function air(p,i) {
       let d=offset(p.seed,i);
-      return i<0 || string(i) in p.dug || (d>=0 && d<=12 && d%9<4);
+      return i<0 || (i<1080 && (string(i) in p.dug || (d>=0 && d<=12 && d%9<4)));
     }
     function mineral(seed,i) {
       let b=int(i / 108);
@@ -138,17 +292,17 @@ service cloud.firestore {
         r<[100,100,100,100,100,100,100,97,92,86][b]?3:
         r<[100,100,100,100,100,100,100,100,99,96][b]?4:5;
     }
-    function buff(k) { return k=='-'?0:int(k)<15?1:int(k)<19?1.5:4; }
+    function buff(k) { return k=='-'?0:int(k)<15?10:int(k)<19?15:40; }
     function miningTime(p,t) {
       let g=p.gear;
       let boost=buff(g[0])+buff(g[1])+buff(g[2])+buff(g[3]);
       let energy=p.energy!=null && p.energy+duration.value(60,'s')>request.time;
-      let speed=[1,1.002,2][p.pick]*(100+(boost>12?12:boost)+(energy?20:0)) / 100.0;
+      let speed=[1,1.002,2][p.pick]*(1000+(boost>120?120:boost)+(energy?200:0)) / 1000.0;
       return duration.value(int([500,1500,3000,4000,7000,15000][t] / speed),'ms');
     }
     function bagDelta(n,p,k,delta) {
       let qty=p.bag.get(k,0)+delta;
-      return changedOnly(n.bag,p.bag,[k]) && (qty==0 ? !(k in n.bag) : qty>0 && n.bag[k]==qty);
+      return changedOnly(n.bag,p.bag,[k]) && (qty==0 ? !(k in n.bag) : qty>0 && n.bag[k] is int && n.bag[k]==qty);
     }
     function dig(n,p,i) {
       let t=mineral(p.seed,i);
@@ -162,31 +316,50 @@ service cloud.firestore {
     }
     function wear(n,p,k) {
       let s=(int(k)-11)%4;
-      return int(k)>=11 && k in p.bag && changedOnly(n,p,['op','arg','trade','gear']) && n.gear is list && n.gear.size()==4
+      return int(k)>=11 && int(k)<=22 && k in p.bag && changedOnly(n,p,['op','arg','trade','gear']) && n.gear is list && n.gear.size()==4
         && n.gear[s]==(p.gear[s]==k?'-':k)
         && n.gear[(s+1)%4]==p.gear[(s+1)%4] && n.gear[(s+2)%4]==p.gear[(s+2)%4] && n.gear[(s+3)%4]==p.gear[(s+3)%4];
     }
-    function mineAction(n,p,i,uid) {
-      let k=string(i);
-      return (n.op=='dig' && dig(n,p,i))
-        || (n.op=='wear' && wear(n,p,k))
-        || (n.op=='buy' && i>=6 && i<=22 && (i<11 || !(k in p.bag)) && changedOnly(n,p,['op','arg','trade','coins','bag']) && bagDelta(n,p,k,1) && n.coins==p.coins-minePrice(k))
-        || (n.op=='sell' && i>=0 && i<6 && changedOnly(n,p,['op','arg','trade','coins','bag'])
-          && bagDelta(n,p,k,-p.bag[k]+(i==0?p.bag[k]%3:0)) && n.coins==p.coins+int(p.bag[k] / (i==0?3:1))*minePrice(k))
-        || (n.op=='use' && i>=6 && i<=10 && changedOnly(n,p,['op','arg','trade','bag','energy']) && bagDelta(n,p,k,-1) && n.energy==(i==10?request.time:p.energy))
-        || (n.op=='slot' && changedOnly(n,p,['op','arg','trade','coins','slots']) && p.slots<20 && n.slots==p.slots+1 && n.coins==p.coins-5000)
-        || (n.op=='pick' && changedOnly(n,p,['op','arg','trade','coins','pick']) && i>p.pick && i<=2 && n.pick==i && n.coins==p.coins-(i==1?5000:20000))
-        || (n.op=='bank' && i!=0 && changedOnly(n,p,['op','arg','trade','coins']) && n.coins==p.coins+i
-          && getAfter(playerPath(uid)).data.lastAction.kind=='mine' && get(playerPath(uid)).data.coins-getAfter(playerPath(uid)).data.coins==i);
+
+    // 8. Balo, cửa hàng và chuyển xu giữa mỏ và ví theo hai chiều.
+    function sell(n,p,i,k) {
+      let count = p.bag[k];
+      let groups = int(count / (i==0 ? 3 : 1));
+      let remainder = i==0 ? count%3 : 0;
+      return groups > 0 && changedOnly(n,p,['op','arg','trade','coins','bag'])
+        && bagDelta(n,p,k,remainder-count)
+        && n.coins == p.coins+groups*minePrice(k);
     }
-    function accessory(k) {return k is string && k.matches('^(1[1-9]|2[012])$');}
-    // Gift codes have immutable rewards and an atomic counter and receipt.
+    function bankMove(n,p,i,uid) {
+      let f = getAfter(playerPath(uid)).data;
+      return i != 0 && changedOnly(n,p,['op','arg','trade','coins'])
+        && n.coins-p.coins == i && f.lastAction.kind == 'mine' && f.updatedAt == request.time
+        && get(playerPath(uid)).data.coins-f.coins == i;
+    }
+    function mineAction(n,p,i,uid) {
+      let k = string(i);
+      return (n.op=='dig' && i>=0 && i<1080 && dig(n,p,i))
+        || (n.op=='wear' && wear(n,p,k))
+        || (n.op=='buy' && i>=6 && i<=22 && (i<11 || !(k in p.bag))
+          && changedOnly(n,p,['op','arg','trade','coins','bag'])
+          && bagDelta(n,p,k,1) && n.coins==p.coins-minePrice(k))
+        || (n.op=='sell' && i>=0 && i<6 && k in p.bag && sell(n,p,i,k))
+        || (n.op=='use' && i>=6 && i<=10 && changedOnly(n,p,['op','arg','trade','bag','energy'])
+          && bagDelta(n,p,k,-1) && n.energy==(i==10 ? request.time : p.energy))
+        || (n.op=='slot' && i==0 && changedOnly(n,p,['op','arg','trade','coins','slots'])
+          && p.slots<20 && n.slots==p.slots+1 && n.coins==p.coins-5000)
+        || (n.op=='pick' && changedOnly(n,p,['op','arg','trade','coins','pick'])
+          && i>p.pick && i<=2 && n.pick==i && n.coins==p.coins-(i==1 ? 5000 : 20000))
+        || (n.op=='bank' && bankMove(n,p,i,uid));
+    }
+
+    // 9. Giftcode. Cùng một giao dịch phải ghi lượt dùng, biên nhận và xu.
     function giftPath(code) { return /databases/$(database)/documents/mineGifts/$(code); }
     function receiptPath(code,uid) { return /databases/$(database)/documents/mineGifts/$(code)/claims/$(uid); }
     function validGift(code,g) {
       return code.matches('^[A-Z0-9]{6,24}$') && keys(g,['coins','limit','used','active','createdAt'])
         && g.coins is int && g.coins>0 && g.coins<=1000000 && g.limit is int && g.limit>0 && g.limit<=100000
-        && g.used==0 && g.active==true && g.createdAt==request.time;
+        && g.used is int && g.used==0 && g.active==true && g.createdAt==request.time;
     }
     function claimed(code,uid) {
       return !exists(receiptPath(code,uid)) && getAfter(receiptPath(code,uid)).data.at==request.time;
@@ -194,7 +367,7 @@ service cloud.firestore {
     function redeem(n,p,uid) {
       let g=get(giftPath(n.trade)).data;
       return n.trade.matches('^[A-Z0-9]{6,24}$') && changedOnly(n,p,['op','trade','arg','coins'])
-        && n.coins==p.coins+g.coins && n.arg==0 && claimed(n.trade,uid);
+        && g.active && g.used<g.limit && n.coins-p.coins==g.coins && n.arg==0 && claimed(n.trade,uid);
     }
     function giftUpdate(n,p,code) {
       return (changedOnly(n,p,['active']) && n.active is bool && admin())
@@ -216,24 +389,29 @@ service cloud.firestore {
         allow create: if google() && request.auth.uid==uid && giftReceipt(code,uid,request.resource.data);
       }
     }
+
+    // 10. Trao đổi phụ kiện. Hai bên được hủy trong thời gian chờ 10 giây.
+    function deal(id) { return /databases/$(database)/documents/minerTrades/$(id); }
+    function accessory(k) {return k is string && k.matches('^(1[1-9]|2[012])$');}
     function offer(t) {
       let value=t.want=='-'?t.amount:minePrice(t.want);
       return keys(t,['a','b','members','from','to','give','want','amount','at','status'])
+        && t.b is string && t.b.matches('^[A-Za-z0-9_-]{1,128}$')
         && t.members==[t.a,t.b] && t.a==request.auth.uid && t.b!=t.a && t.status=='open' && t.at==request.time
         && t.from==get(miner(t.a)).data.name && t.to==get(miner(t.b)).data.name
-        && accessory(t.give) && t.give in get(miner(t.a)).data.bag && t.give!=t.want
+        && accessory(t.give) && t.give in get(miner(t.a)).data.bag && !(t.give in get(miner(t.a)).data.gear) && t.give!=t.want
         && t.amount is int && (t.want=='-' || (accessory(t.want) && t.amount==0))
-        && value*2>=minePrice(t.give) && value<=minePrice(t.give)*2 && value<=18000 && value>=0;
+        && value>=1 && value<=18000 && value*2>=minePrice(t.give) && value<=minePrice(t.give)*2;
     }
     function swapped(n,p,out,inc,delta) {
-      return changedOnly(n,p,['op','arg','trade','coins','bag']) && n.coins==p.coins+delta
+      return n.arg==0 && changedOnly(n,p,['op','arg','trade','coins','bag']) && n.coins==p.coins+delta
         && changedOnly(n.bag,p.bag,[out,inc]) && !('-' in n.bag)
         && (out=='-' || (out in p.bag && !(out in p.gear) && !(out in n.bag)))
         && (inc=='-' || (!(inc in p.bag) && n.bag[inc]==1));
     }
     function swap(n,p,uid) {
       let t=get(deal(n.trade)).data;
-      return t.status=='waiting' && getAfter(deal(n.trade)).data.status=='done' && uid in t.members
+      return request.auth.uid in t.members && t.status=='waiting' && getAfter(deal(n.trade)).data.status=='done' && uid in t.members
         && (uid==t.a?swapped(n,p,t.give,t.want,t.amount):swapped(n,p,t.want,t.give,-t.amount));
     }
     function linked(uid,id) {
@@ -248,91 +426,30 @@ service cloud.firestore {
     }
     match /minerTrades/{id} {
       allow read: if google() && request.auth.uid in resource.data.members;
-      allow create: if google() && id.matches('^[A-Za-z0-9]{20}$') && offer(request.resource.data);
+      allow create: if google() && autoId(id) && offer(request.resource.data);
       allow update: if google() && respond(resource.data,request.resource.data,id);
     }
+
+    // 11. Mỗi thay đổi trong mỏ phải thuộc một trong các thao tác ở trên.
     function minerUpdate(n,p,uid) {
-      return n.keys()==p.keys() && n.coins is int && n.coins>=0 && n.coins<=9007199254740991 && n.bag is map
-        && n.bag.size()<=n.slots && n.arg is int && n.trade is string && n.trade.size()<=32
-        && (n.op=='swap'?swap(n,p,uid):(uid==request.auth.uid && (n.op=='gift'?redeem(n,p,uid):(n.trade=='' && mineAction(n,p,n.arg,uid)))));
+      return keys(n,p.keys()) && balance(n.coins) && n.bag is map
+        && n.slots is int && n.slots>=8 && n.slots<=20 && n.bag.size()<=n.slots
+        && n.pick is int && n.pick>=0 && n.pick<=2 && n.arg is int
+        && n.trade is string && n.trade.size()<=32
+        && (n.op=='swap'
+          ? (autoId(n.trade) && swap(n,p,uid))
+          : (uid==request.auth.uid && (n.op=='gift'
+            ? redeem(n,p,uid)
+            : (n.trade=='' && mineAction(n,p,n.arg,uid)))));
     }
     match /miners/{uid} {
-      allow get: if google() && request.auth.uid==uid;
-      allow create: if google() && request.auth.uid==uid && initialMiner(request.resource.data,uid);
+      allow get: if owner(uid);
+      allow create: if owner(uid) && initialMiner(request.resource.data,uid);
       allow update: if google() && minerUpdate(request.resource.data,resource.data,uid);
     }
-    function userUpdate(n,p,uid) {
-      let a = n.lastAction;
-      return common(n,uid) && (
-        (a.kind == 'collect' && collect(n,p,a)) || (a.kind == 'upgrade' && upgrade(n,p,a))
-        || (a.kind == 'buy-chicken' && a.cycles == 0 && buyChicken(n,p,a))
-        || (a.kind == 'buy-nest' && a.cycles == 0 && buyNest(n,p))
-        || (a.kind == 'expand' && a.cycles == 0 && expand(n,p))
-        || (a.kind == 'mine' && mineTransfer(n,p,uid))
-        || (a.kind == 'withdraw' && a.cycles == 0 && withdraw(n,p,a,uid))
-      );
-    }
-    function review(n,p,uid) {
-      let a = n.lastAction;
-      let old = get(withdrawalPath(a.withdrawalId)).data;
-      let fresh = getAfter(withdrawalPath(a.withdrawalId)).data;
-      return common(n,uid) && changedOnly(n,p,['coins','activeWithdrawal','updatedAt','lastAction'])
-        && a.cycles == 0 && a.withdrawalId == p.activeWithdrawal && p.activeWithdrawal != '' && n.activeWithdrawal == ''
-        && old.userId == uid && old.status == 'pending' && fresh.updatedAt == request.time
-        && ((a.kind == 'refund' && fresh.status == 'rejected' && n.coins == p.coins+old.coins)
-          || (a.kind == 'paid' && fresh.status == 'paid' && n.coins == p.coins));
-    }
-    match /chickenFarms/{uid} {
-      allow read: if google() && (request.auth.uid == uid || admin());
-      allow create: if google() && request.auth.uid == uid && initial(request.resource.data,uid);
-      allow update: if google() && (request.resource.data.lastAction.kind in ['paid','refund'] ? (admin() && review(request.resource.data,resource.data,uid)) : (request.auth.uid == uid && userUpdate(request.resource.data,resource.data,uid)));
-      allow delete: if false;
-      match /events/{id} {
-        allow read: if google() && (request.auth.uid == uid || admin());
-        allow create: if google() && (request.auth.uid == uid || admin())
-          && keys(request.resource.data,['kind','coins','note','createdAt'])
-          && request.resource.data.createdAt == request.time && request.resource.data.note is string && request.resource.data.note.size() <= 180
-          && request.resource.data.coins is int
-          && getAfter(playerPath(uid)).data.updatedAt == request.time
-          && getAfter(playerPath(uid)).data.lastAction.eventId == id
-          && getAfter(playerPath(uid)).data.lastAction.kind == request.resource.data.kind
-          && request.resource.data.coins == getAfter(playerPath(uid)).data.coins-(exists(playerPath(uid)) ? get(playerPath(uid)).data.coins : 0);
-        allow update,delete: if false;
-      }
-    }
-    match /chickenFarmSettings/config { allow read: if google(); allow write: if false; }
-    match /chickenFriends/{referrer}/users/{uid} {
-      allow read: if google() && request.auth.uid == referrer;
-      allow create: if google() && request.auth.uid == uid
-        && keys(request.resource.data,['displayName','createdAt']) && request.resource.data.createdAt == request.time
-        && request.resource.data.displayName is string && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 80
-        && getAfter(playerPath(uid)).data.referrer == referrer && getAfter(playerPath(uid)).data.createdAt == request.time;
-      allow update,delete: if false;
-    }
-    function bank(code) { return code in ["ABB", "ACB", "VBA", "BAB", "BVB", "BIDC", "BIDV", "BNP HCM", "BNP HN", "BOCHK", "BSP", "CAKE", "CBB", "CIMB", "CITIBANK", "COOPBANK", "CUBHCM", "DBS", "ESUN", "EIB", "GPB", "HDB", "HLBVN", "HSBC", "IBK - HCM", "IBK - HN", "ICBC", "IVB", "KBank", "KEBHANAHCM", "KEBHANAHN", "KLB", "KBHCM", "KBHN", "LPB", "MB", "MBV", "MSB", "NAB", "NCB", "NHB HN", "OCB", "PGB", "PBVN", "PVCB", "PVDB", "STB", "SGICB", "SCB", "SEAB", "SHB", "SHBVN", "SCVN", "TCB", "TIMO", "TNEX", "TPB", "Ubank", "UOB", "VBSP", "VIB", "VAB", "VIETBANK", "VCCB", "VCB", "ICB", "Vikki", "VPB", "VRB", "WVN"]; }
-    function validWithdrawal(w) {
-      return keys(w,['userId','amount','coins','bank','account','holder','status','reference','createdAt','updatedAt'])
-        && w.amount is int && w.amount >= 2000 && w.amount <= 100000000 && w.amount % 2000 == 0 && w.coins == w.amount*10
-        && bank(w.bank) && w.account is string && w.account.matches('^[0-9]{6,30}$')
-        && w.holder is string && w.holder.size() >= 2 && w.holder.size() <= 60
-        && w.status == 'pending' && w.reference == '' && w.createdAt == request.time && w.updatedAt == request.time;
-    }
-    match /chickenWithdrawals/{id} {
-      allow read: if google() && (resource.data.userId == request.auth.uid || admin());
-      allow create: if google() && request.resource.data.userId == request.auth.uid && validWithdrawal(request.resource.data)
-        && getAfter(playerPath(request.auth.uid)).data.activeWithdrawal == id
-        && getAfter(playerPath(request.auth.uid)).data.lastAction.kind == 'withdraw'
-        && getAfter(playerPath(request.auth.uid)).data.coins == get(playerPath(request.auth.uid)).data.coins-request.resource.data.coins;
-      allow update: if admin() && resource.data.status == 'pending'
-        && changedOnly(request.resource.data,resource.data,['status','reference','updatedAt'])
-        && request.resource.data.status in ['paid','rejected'] && request.resource.data.updatedAt == request.time
-        && request.resource.data.reference is string && request.resource.data.reference.size() >= 3 && request.resource.data.reference.size() <= 120
-        && get(playerPath(resource.data.userId)).data.activeWithdrawal == id
-        && getAfter(playerPath(resource.data.userId)).data.activeWithdrawal == ''
-        && getAfter(playerPath(resource.data.userId)).data.lastAction.withdrawalId == id
-        && getAfter(playerPath(resource.data.userId)).data.updatedAt == request.time;
-      allow delete: if false;
-    }
+
+    // Mọi đường dẫn khác đều bị từ chối.
     match /{document=**} { allow read,write: if false; }
   }
 }
+// XU VUI V8 END
