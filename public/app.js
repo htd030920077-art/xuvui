@@ -4,13 +4,21 @@ const date = n => new Date(n).toLocaleDateString('vi-VN');
 const labels = {home:'Trang chủ',farm:'Nông trại',friends:'Bạn bè',wallet:'Ví tiền',profile:'Tôi'};
 let state = null, page = 'home', authMode = 'register', afterAuth = null, timeOffset = 0, bankList = [], pendingWithdrawal = null, refreshing = false;
 let toastTimer;
+let backendUnavailable = false;
+const serviceMessage = 'Tài khoản và ví đang được thiết lập. Bạn có thể xem giao diện; đăng ký, chơi game và rút tiền sẽ mở khi dịch vụ sẵn sàng.';
 function toast(message) { $('toast').textContent = message; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true,4500); }
 async function api(path, data) {
   let res;
   try { res = await fetch(`/api/${path}`, {method:data === undefined ? 'GET' : 'POST',headers:data === undefined ? {} : {'Content-Type':'application/json'},body:data === undefined ? undefined : JSON.stringify(data)}); }
   catch { throw new Error('Không kết nối được máy chủ. Vui lòng thử lại.'); }
   let value;
-  try { value = await res.json(); } catch { throw new Error('Cần chạy trang bằng máy chủ Xu Vui. Trang tĩnh chưa hỗ trợ tài khoản và ví.'); }
+  if (res.status === 404 || !(res.headers.get('content-type') || '').includes('application/json')) {
+    backendUnavailable = true;
+    $('service-notice').textContent = serviceMessage;
+    $('service-notice').hidden = false;
+    throw new Error(serviceMessage);
+  }
+  try { value = await res.json(); } catch { throw new Error('Dịch vụ tạm gián đoạn. Vui lòng thử lại sau.'); }
   if (!res.ok) { const e = new Error(value.error || 'Không thể thực hiện thao tác.'); e.status = res.status; throw e; }
   return value;
 }
@@ -19,7 +27,7 @@ function textAll(selector, value) { document.querySelectorAll(selector).forEach(
 function node(tag, className, text) { const n = document.createElement(tag); if (className) n.className=className; if (text !== undefined) n.textContent=text; return n; }
 function empty(target, icon, text) { target.replaceChildren(); const e = node('div','empty'); e.append(node('span','',icon),document.createTextNode(text)); target.append(e); }
 function listRow(title, subtitle, amount, positive = false) { const r = node('div','list-row'), body=node('div'); body.append(node('div','',title),node('small','',subtitle)); r.append(body,node('strong',positive ? 'positive' : '',amount)); return r; }
-function askAuth(next) { afterAuth=next; $('auth-error').textContent=''; if (!$('auth-dialog').open) $('auth-dialog').showModal(); }
+function askAuth(next) { if (backendUnavailable) { toast(serviceMessage); return; } afterAuth=next; $('auth-error').textContent=''; if (!$('auth-dialog').open) $('auth-dialog').showModal(); }
 function requireAccount(fn) { if (!state) return askAuth(fn); return fn(); }
 function navigate() {
   page = location.hash.slice(1).split('?')[0] || 'home'; if (!(page in labels)) page='home';
@@ -99,7 +107,7 @@ $('withdraw-form').onsubmit=e=>{e.preventDefault();requireAccount(()=>{const dat
 $('confirm-withdraw').onclick=async()=>{const b=$('confirm-withdraw');b.disabled=true;try{setState(await api('withdraw',pendingWithdrawal));pendingWithdrawal=null;$('withdraw-confirm').close();$('withdraw-form').reset();$('withdraw-cost').textContent='Xu sẽ được tạm giữ khi gửi lệnh.';toast('Đã gửi yêu cầu rút tiền. Lệnh đang chờ quản trị viên duyệt.');}catch(e){$('withdraw-error').textContent=e.message;}finally{b.disabled=false;}};
 async function init(){
   render();
-  try { const res=await fetch('/banks.json');if(!res.ok)throw new Error();bankList=await res.json();for(const bank of bankList){const o=node('option','',`${bank.shortName} — ${bank.name}`);o.value=bank.code;$('bank').append(o);} }catch{toast('Chưa tải được danh sách ngân hàng. Vui lòng tải lại trang.');}
+  try { const res=await fetch(new URL('./public/banks.json', document.baseURI));if(!res.ok)throw new Error();bankList=await res.json();for(const bank of bankList){const o=node('option','',`${bank.shortName} — ${bank.name}`);o.value=bank.code;$('bank').append(o);} }catch{toast('Chưa tải được danh sách ngân hàng. Vui lòng tải lại trang.');}
   try{setState(await api('state'));}catch(e){if(e.status!==401)toast(e.message);}
   navigate();
 }

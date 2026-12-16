@@ -12,6 +12,10 @@
 - Danh sách 70 ngân hàng/ngân hàng số/chi nhánh tại Việt Nam lấy từ danh mục VietQR (`https://api.vietqr.io/v2/banks`), lưu trong `public/banks.json`; đã loại các ví điện tử và công ty tài chính. Danh mục cần được cập nhật khi ngân hàng thay đổi thông tin. Danh mục không có nghĩa đã tích hợp API chuyển khoản với từng ngân hàng.
 - Bạn bè: liên kết mời ghi nhận tài khoản đăng ký mới; không tự cộng thưởng giới thiệu.
 
+## GitHub Pages
+
+Giao diện tải tài nguyên bằng đường dẫn tương đối, hỗ trợ cả tên miền riêng và đường dẫn kho `/xuvui/`. Chỉ chạy giao diện trên GitHub Pages sẽ hiện thông báo dịch vụ tài khoản/ví chưa sẵn sàng. Bản hiện tại vẫn cần backend cho game, tài khoản và tiền; chưa nối Supabase/Firebase. Không dùng lưu số dư ở trình duyệt để chi trả tiền thật.
+
 ## Chạy trên máy chủ
 
 Cần **Node.js 24+**, không cần cài thư viện runtime.
