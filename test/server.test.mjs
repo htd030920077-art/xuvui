@@ -1,4 +1,4 @@
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { generateKeyPairSync, sign, scryptSync } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -16,6 +16,12 @@ function googleToken(uid='integration-google-uid') {
   const parts=[{alg:'RS256',kid:'integration-key'},claims].map(v=>Buffer.from(JSON.stringify(v)).toString('base64url')).join('.');
   return `${parts}.${sign('RSA-SHA256',Buffer.from(parts),googleKeys.privateKey).toString('base64url')}`;
 }
+const legacy = new DatabaseSync(path);
+legacy.exec(`CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT UNIQUE NOT NULL,display_name TEXT NOT NULL,password TEXT NOT NULL,salt TEXT NOT NULL,coins INTEGER NOT NULL DEFAULT 0,eggs INTEGER NOT NULL DEFAULT 0,nests INTEGER NOT NULL DEFAULT 1,referrer INTEGER REFERENCES users(id),created_at INTEGER NOT NULL);
+CREATE TABLE chickens(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),last_laid INTEGER NOT NULL);`);
+legacy.prepare('INSERT INTO users VALUES(1,?,?,?,?,1234,7,2,NULL,?)').run('legacy_user','Legacy',scryptSync('legacy-password','legacy-salt',64).toString('hex'),'legacy-salt',Date.now());
+legacy.prepare('INSERT INTO chickens VALUES(1,1,?),(2,1,?)').run(Date.now(),Date.now());
+legacy.close();
 let server,base,db;
 async function start(enabled='1') {
   server=spawn(process.execPath,['--import','./test/mock-firebase-keys.mjs','server.mjs'],{env:{...process.env,PORT:'0',FIREBASE_PROJECT_ID:'xuvui-9175f',XV_TEST_KEYS:join(temp,'keys.json'),DATABASE_PATH:path,ADMIN_TOKEN:token,WITHDRAWALS_ENABLED:enabled,MIN_WITHDRAW_VND:'2000'},stdio:['ignore','pipe','pipe']});
@@ -28,6 +34,10 @@ test('server-authoritative farm, accounts, shop and withdrawals',async t=>{
   try {
     await start();db=new DatabaseSync(path);
     assert.equal((await req('/api/state')).status,401);
+    await t.test('migration preserves existing coins, eggs, nests and capacity',async()=>{
+      const result=await req('/api/login',{username:'legacy_user',password:'legacy-password'});
+      assert.equal(result.status,200);assert.equal(result.body.user.coins,1234);assert.equal(result.body.user.eggs,7);assert.equal(result.body.user.nests,2);assert.equal(result.body.user.capacity,2);assert.equal(result.body.chickens[0].level,0);
+    });
     await t.test('verified Google account, one welcome gift and no client-supplied identity',async()=>{
       assert.equal((await req('/api/google',{idToken:'forged',uid:'victim',email:'victim@example.test'})).status,401);
       const first=await req('/api/google',{idToken:googleToken(),uid:'not-the-signed-uid',coins:999999});
@@ -46,17 +56,33 @@ test('server-authoritative farm, accounts, shop and withdrawals',async t=>{
     assert.equal((await req('/api/buy',{item:'chicken',price:0,coins:999999},cookie)).status,400);
     await t.test('full hours, offline accrual and no double collection',async()=>{
       db.prepare('UPDATE chickens SET last_laid=? WHERE user_id=?').run(Date.now()-2*3600000-1000,id);
-      const s=await req('/api/state',undefined,cookie);assert.equal(s.body.user.eggs,10);assert.equal(s.body.user.coins,0);
+      const s=await req('/api/state',undefined,cookie);assert.equal(s.body.user.eggs,6);assert.equal(s.body.user.coins,0);
       const results=await Promise.all([req('/api/collect',{},cookie),req('/api/collect',{},cookie)]);
-      assert.deepEqual(results.map(r=>r.status).sort(),[200,400]);assert.equal((await req('/api/state',undefined,cookie)).body.user.coins,20);
+      assert.deepEqual(results.map(r=>r.status).sort(),[200,400]);assert.equal((await req('/api/state',undefined,cookie)).body.user.coins,12);
     });
     await t.test('nest capacity, fixed prices and new hen starts at purchase time',async()=>{
-      db.prepare('UPDATE users SET coins=1000 WHERE id=?').run(id);
+      db.prepare('UPDATE users SET coins=3000 WHERE id=?').run(id);
+      assert.equal((await req('/api/buy',{item:'nest'},cookie)).status,400);
+      const expanded=await req('/api/expand',{},cookie);assert.equal(expanded.body.user.capacity,2);assert.equal(expanded.body.user.coins,2000);assert.equal(expanded.body.user.next_expansion_cost,2500);
       assert.equal((await req('/api/buy',{item:'chicken'},cookie)).status,400);
-      const nest=await req('/api/buy',{item:'nest'},cookie);assert.equal(nest.body.user.nests,2);assert.equal(nest.body.user.coins,500);
-      const chicken=await req('/api/buy',{item:'chicken',price:1},cookie);assert.equal(chicken.body.chickens.length,2);assert.equal(chicken.body.user.coins,400);assert.equal(chicken.body.user.eggs,0);
+      const nest=await req('/api/buy',{item:'nest'},cookie);assert.equal(nest.body.user.nests,2);assert.equal(nest.body.user.coins,1500);
+      const chicken=await req('/api/buy',{item:'chicken',price:1},cookie);assert.equal(chicken.body.chickens.length,2);assert.equal(chicken.body.user.coins,1400);assert.equal(chicken.body.user.eggs,0);
       const newest=chicken.body.chickens.at(-1);assert.ok(Math.abs(newest.last_laid-Date.now())<5000);
       assert.equal((await req('/api/buy',{item:'gold'},cookie)).status,400);
+    });
+    await t.test('selected hen upgrades, fixed final price, old eggs preserved and no other owner access',async()=>{
+      db.prepare('UPDATE users SET coins=1000000 WHERE id=?').run(id);
+      const hens=(await req('/api/state',undefined,cookie)).body.chickens;
+      db.prepare('UPDATE chickens SET last_laid=? WHERE id=?').run(Date.now()-2*3600000-1000,hens[0].id);
+      let coins=1000000;
+      for(const [i,price]of [3000,9000,27000,81000,405000].entries()){
+        const result=await req('/api/upgrade',{chickenId:hens[0].id,price:0},cookie);coins-=price;
+        assert.equal(result.status,200);assert.equal(result.body.user.coins,coins);assert.equal(result.body.chickens[0].level,i+1);assert.equal(result.body.chickens[0].eggsPerBatch,3*2**(i+1));assert.equal(result.body.chickens[0].pending_eggs,6);assert.equal(result.body.chickens[1].level,0);
+      }
+      assert.equal((await req('/api/upgrade',{chickenId:hens[0].id},cookie)).status,400);
+      const foreign=db.prepare('SELECT id FROM chickens WHERE user_id!=? LIMIT 1').get(id).id;
+      assert.equal((await req('/api/upgrade',{chickenId:foreign},cookie)).status,404);
+      const collected=await req('/api/collect',{},cookie);assert.equal(collected.body.user.coins,coins+12);
     });
     await t.test('bank allowlist, minimum, multiples, pending lock and refund exactly once',async()=>{
       db.prepare('UPDATE users SET coins=100000 WHERE id=?').run(id);
@@ -84,6 +110,7 @@ test('server-authoritative farm, accounts, shop and withdrawals',async t=>{
     });
     await stop(); await start('0');
     await t.test('data persists across restarts; withdrawal disabled until configured',async()=>{
+      const legacyLogin=await req('/api/login',{username:'legacy_user',password:'legacy-password'});assert.equal(legacyLogin.body.user.eggs,7);assert.equal(legacyLogin.body.user.coins,1234);
       const login=await req('/api/login',{username:'farmer',password:'farm-password'});assert.equal(login.status,200);assert.equal(login.body.chickens.length,2);assert.equal(login.body.config.withdrawalsEnabled,false);
       assert.equal((await req('/api/withdraw',{amount:2000,bank:'VCB',account:'0123456789',holder:'A B'},login.cookie)).status,503);
     });
