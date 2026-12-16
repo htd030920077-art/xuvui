@@ -1,5 +1,5 @@
 import { colors, ore, empty, tier } from './mine-core.js';
-import { distance, cell } from './mine-world.js';
+import { distance, cell } from './mine-world.js?v=7';
 const dark = '#201c36',
   light = '#fff4d3',
   metal = ['#bc774a', '#d6ddea', '#43e8f4'],
@@ -133,10 +133,10 @@ function person(c, x, y, gear, shirt, face, pick, action) {
 }
 export const shops = ['Quặng', 'Cuốc', 'Đồ mặc', 'Đồ dùng', 'Đổi đồ'],
   npcs = [0, 1, 2, 6, 8];
-export function draw(c, { w, p, clock: t, job, fx }, top) {
+export function draw(c, { w, p, clock: t, job, fx, lights }, top) {
   c.save();
   c.translate(0, -48 * top);
-  rect(c, 0, 0, 432, 5760, '#17172e');
+  rect(c, 0, 0, 432, 5760, '#000');
   if (top < 0) {
     sky(c, t);
     npcs.forEach((n, i) => {
@@ -152,14 +152,15 @@ export function draw(c, { w, p, clock: t, job, fx }, top) {
       label(c, shops[i], x, -8, light, 11);
     });
   }
-  for (let y = Math.max(top, 0); y < top + 10; y++)
+  for (let y = Math.max(top, 0); y < top + 8; y++)
     for (let x = 0; x < 9; x++) {
       const a = { x, y },
         i = cell(x, y),
         type = ore(p.seed, i),
         dug = empty(p, i),
         d = distance(w, a);
-      const lit = w.torches.some((l) => distance(l, a) <= 4);
+      const lit = lights[i];
+      if (!lit) continue;
       c.save();
       c.translate(x * 48, y * 48);
       if (!dug) {
@@ -190,6 +191,18 @@ export function draw(c, { w, p, clock: t, job, fx }, top) {
             c.moveTo(24, 23);
           }
           c.stroke();
+          // Chips kicked away from the striking edge.
+          for (let n = 0; n < 5; n++) {
+            const f = (t * 3 + n * 0.2) % 1;
+            rect(
+              c,
+              22 + Math.cos(n * 4) * 17 * f,
+              21 - 13 * Math.sin(f * Math.PI) + 12 * f,
+              3,
+              3,
+              n % 2 ? colors[type] : light,
+            );
+          }
           rect(c, 3, 39, 42, 5, dark);
           rect(c, 3, 39, 42 * job.progress, 5, '#ffcd54');
         }
@@ -201,18 +214,16 @@ export function draw(c, { w, p, clock: t, job, fx }, top) {
           for (const u of [11, 34]) rect(c, u, 0, 3, 48, '#98705a');
         }
       }
-      if (!lit)
+      if (y > 0 || lit > 1) {
         rect(
           c,
           0,
           0,
           48,
           48,
-          'rgba(10,9,35,' +
-            (dug && i in p.dug ? 0.14 : Math.min(0.87, Math.max(0, (d - 1) * 0.24))) +
-            ')',
+          ['', '#08051b85', '#19122a60', '#fe883015', '#ffb6412a', '#ffc65a49'][lit],
         );
-      else rect(c, 0, 0, 48, 48, '#ffaa3520');
+      }
       if (d === 1) {
         c.strokeStyle = '#ffdd87';
         c.lineWidth = 2;
@@ -220,10 +231,23 @@ export function draw(c, { w, p, clock: t, job, fx }, top) {
       }
       c.restore();
     }
-  for (const a of w.torches) item(c, 6, a.x * 48 + 9, a.y * 48 + 10 + 2 * Math.sin(t * 12), 4);
+  for (const a of w.torches) {
+    if (a.y < top || a.y >= top + 8) continue;
+    const x = a.x * 48 + 6,
+      y = a.y * 48 + 22;
+    const glow = c.createRadialGradient(x, y, 0, x, y, 19);
+    glow.addColorStop(0, '#ffce5a');
+    glow.addColorStop(1, '#ff8d2200');
+    rect(c, a.x * 48, a.y * 48, 48, 48, glow);
+    rect(c, x, y, 4, 21, '#bb653f');
+    rect(c, x - 3, y - 6, 10, 11, '#ff8c21');
+    rect(c, x, y - 9 + Math.sin(t * 14) * 3, 5, 11, '#fff184');
+    for (let i = 0; i < 3; i++)
+      rect(c, x + Math.sin(t * 7 + i) * 4, y - ((i * 6 + t * 15) % 19), 2, 2, light);
+  }
   for (const m of w.mobs) {
-    if (m.hp <= 0 || m.y < top || m.y >= top + 10) continue;
-    if (distance(w, m) > 3 && !w.torches.some((l) => distance(l, m) <= 4) && !m.fuse) continue;
+    if (m.hp <= 0 || m.y < top || m.y >= top + 8) continue;
+    if (!lights[cell(m.x, m.y)]) continue;
     const x = m.x * 48,
       y = m.y * 48;
     sprite(
@@ -247,8 +271,9 @@ export function draw(c, { w, p, clock: t, job, fx }, top) {
       c.fill();
     }
   }
-  const x = w.x * 48 + 24,
-    y = w.y * 48 + 47 - (w.step > 0 && w.jump ? 7 : 0);
+  const travel = (w.travel || 0) / 0.14;
+  const x = (w.x - (w.dx || 0) * travel) * 48 + 24,
+    y = (w.y - (w.dy || 0) * travel) * 48 + 47 - (w.jump ? Math.sin(travel * Math.PI) * 9 : 0);
   person(
     c,
     x,

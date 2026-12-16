@@ -49,8 +49,41 @@ export function mineStore({ db, sdk: s, uid }) {
       err,
     );
   }
-  const chat = s.collection(db, 'minerChat'),
-    trades = s.collection(db, 'minerTrades');
+  const chat = s.collection(db, 'minerChat');
+  const gifts = s.collection(db, 'mineGifts');
+  function giftRef(input) {
+    const code = input.trim().toUpperCase();
+    if (!/^[A-Z0-9]{6,24}$/.test(code)) throw Error('Mã gồm 6–24 chữ cái A–Z và chữ số.');
+    return s.doc(gifts, code);
+  }
+  async function createGift(input, coins, limit) {
+    const gift = giftRef(input);
+    await s.runTransaction(db, async (tx) => {
+      if ((await tx.get(gift)).exists()) throw Error('Mã đã tồn tại. Hãy chọn mã khác.');
+      tx.set(gift, { coins, limit, active: true, used: 0, createdAt: time() });
+    });
+  }
+  async function redeem(input) {
+    const gift = giftRef(input),
+      receipt = s.doc(gift, 'claims', uid);
+    return s.runTransaction(db, async (tx) => {
+      const g = (await tx.get(gift)).data();
+      if (!g?.active) throw Error('Mã không tồn tại hoặc đã bị khóa.');
+      if ((await tx.get(receipt)).exists()) throw Error('Bạn đã nhận mã này.');
+      if (g.used >= g.limit) throw Error('Mã đã hết lượt nhận.');
+      tx.set(receipt, { at: time() });
+      tx.update(gift, { used: g.used + 1 });
+      tx.update(me, { coins: s.increment(g.coins), op: 'gift', arg: 0, trade: gift.id });
+      return g.coins;
+    });
+  }
+  const listGifts = async () =>
+    (await s.getDocs(s.query(gifts, s.orderBy('createdAt', 'desc')))).docs.map((d) => ({
+      code: d.id,
+      ...d.data(),
+    }));
+  const toggleGift = (code, active) => s.updateDoc(giftRef(code), { active });
+  const trades = s.collection(db, 'minerTrades');
   async function offer(p, user, give, want, amount) {
     const target = await read(ref('minerNames', user.trim().normalize('NFC').toLowerCase()));
     if (!target || target.uid === uid) throw Error('Hãy nhập tên một thợ mỏ khác.');
@@ -92,6 +125,10 @@ export function mineStore({ db, sdk: s, uid }) {
   }
   return {
     join,
+    createGift,
+    redeem,
+    listGifts,
+    toggleGift,
     act,
     offer,
     respond,

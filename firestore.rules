@@ -180,6 +180,42 @@ service cloud.firestore {
           && getAfter(playerPath(uid)).data.lastAction.kind=='mine' && get(playerPath(uid)).data.coins-getAfter(playerPath(uid)).data.coins==i);
     }
     function accessory(k) {return k is string && k.matches('^(1[1-9]|2[012])$');}
+    // Gift codes have immutable rewards and an atomic counter and receipt.
+    function giftPath(code) { return /databases/$(database)/documents/mineGifts/$(code); }
+    function receiptPath(code,uid) { return /databases/$(database)/documents/mineGifts/$(code)/claims/$(uid); }
+    function validGift(code,g) {
+      return code.matches('^[A-Z0-9]{6,24}$') && keys(g,['coins','limit','used','active','createdAt'])
+        && g.coins is int && g.coins>0 && g.coins<=1000000 && g.limit is int && g.limit>0 && g.limit<=100000
+        && g.used==0 && g.active==true && g.createdAt==request.time;
+    }
+    function claimed(code,uid) {
+      return !exists(receiptPath(code,uid)) && getAfter(receiptPath(code,uid)).data.at==request.time;
+    }
+    function redeem(n,p,uid) {
+      let g=get(giftPath(n.trade)).data;
+      return n.trade.matches('^[A-Z0-9]{6,24}$') && changedOnly(n,p,['op','trade','arg','coins'])
+        && n.coins==p.coins+g.coins && n.arg==0 && claimed(n.trade,uid);
+    }
+    function giftUpdate(n,p,code) {
+      return (changedOnly(n,p,['active']) && n.active is bool && admin())
+        || (p.active && p.used<p.limit && changedOnly(n,p,['used']) && n.used is int && n.used==p.used+1
+            && claimed(code,request.auth.uid));
+    }
+    function giftReceipt(code,uid,r) {
+      let m=getAfter(miner(uid)).data;
+      return keys(r,['at']) && r.at==request.time && m.op=='gift' && m.trade==code
+        && m.coins>get(miner(uid)).data.coins && getAfter(giftPath(code)).data.used==get(giftPath(code)).data.used+1;
+    }
+    match /mineGifts/{code} {
+      allow get: if google();
+      allow list: if admin();
+      allow create: if admin() && validGift(code,request.resource.data);
+      allow update: if google() && giftUpdate(request.resource.data,resource.data,code);
+      match /claims/{uid} {
+        allow get: if google() && request.auth.uid==uid;
+        allow create: if google() && request.auth.uid==uid && giftReceipt(code,uid,request.resource.data);
+      }
+    }
     function offer(t) {
       let value=t.want=='-'?t.amount:minePrice(t.want);
       return keys(t,['a','b','members','from','to','give','want','amount','at','status'])
@@ -218,7 +254,7 @@ service cloud.firestore {
     function minerUpdate(n,p,uid) {
       return n.keys()==p.keys() && n.coins is int && n.coins>=0 && n.coins<=9007199254740991 && n.bag is map
         && n.bag.size()<=n.slots && n.arg is int && n.trade is string && n.trade.size()<=32
-        && (n.op=='swap'?swap(n,p,uid):(uid==request.auth.uid && n.trade=='' && mineAction(n,p,n.arg,uid)));
+        && (n.op=='swap'?swap(n,p,uid):(uid==request.auth.uid && (n.op=='gift'?redeem(n,p,uid):(n.trade=='' && mineAction(n,p,n.arg,uid)))));
     }
     match /miners/{uid} {
       allow get: if google() && request.auth.uid==uid;
