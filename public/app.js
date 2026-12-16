@@ -44,9 +44,13 @@ async function syncMine(){
  if(key===mineKey)return;
  mineKey=key;stopMine?.();stopMine=null;
  const root=$('view-mine');root.replaceChildren();
- if(!key)return;
+ if(!key){
+   if(document.fullscreenElement===document.documentElement)document.exitFullscreen().catch(()=>{})
+   try{screen.orientation?.unlock?.()}catch{}
+   return
+ }
  try{
- const {mountMine}=await import('./mine.js');
+ const {mountMine}=await import('./mine.js?v=7');
  if(key===mineKey)stopMine=mountMine(root,farmBackend?.mine,()=>askAuth(()=>go('mine')),async()=>{const backend=farmBackend;if(backend){const value=await backend.request('state');if(backend===farmBackend)setState(value)}},!!googleUser);
  }catch(e){root.textContent='Không tải được mỏ. Vui lòng tải lại trang.';console.error(e)}
 }
@@ -140,7 +144,11 @@ async function refresh() {
   finally { setTimeout(()=>refreshing=false,5000); }
 }
 window.addEventListener('hashchange',navigate);
-document.querySelectorAll('[data-action]').forEach(b => b.addEventListener('click',()=>{if(b.dataset.action==='mine')go('mine');else if(b.dataset.action==='farm' && googleUser)go('farm');else requireAccount(()=>go(b.dataset.action));}));
+document.querySelectorAll('[data-action]').forEach(b => b.addEventListener('click',()=>{if(b.dataset.action==='mine'){
+  const full=document.documentElement.requestFullscreen?.({navigationUI:'hide'})
+  go('mine')
+  full?.then(()=>location.hash==='#mine'&&screen.orientation?.lock?.('landscape')).catch(()=>{})
+}else if(b.dataset.action==='farm' && googleUser)go('farm');else requireAccount(()=>go(b.dataset.action));}));
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click',() => $(b.dataset.close).close()));
 $('account-button').onclick=()=>{if(state || googleUser)go('profile');else askAuth(()=>go('profile'));};
 $('open-shop').onclick=()=>requireAccount(()=>{ $('shop-error').textContent=''; $('shop-dialog').showModal(); });

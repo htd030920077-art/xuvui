@@ -75,3 +75,43 @@ test('Poison ticks five times, bomb has four seconds of warning, survival meters
   g.tick(1);
   assert.equal(w.hp, 100);
 });
+test('Movement cannot break blocks, darkness hides the next ore, torches stop at rock', async () => {
+  const p = start('An', 4, 0),
+    w = scene(p);
+  w.mobs = [];
+  const g = world(
+    p,
+    w,
+    () => {},
+    () => {},
+    async (op, i) => {
+      Object.assign(p, apply(p, op, i, 500));
+      g.update(p);
+    },
+  );
+  g.move(0, 1);
+  assert.equal(g.view.job, null);
+  assert.equal(w.y, -1);
+  g.dig(4, 0);
+  g.tick(0.5);
+  await Promise.resolve();
+  assert.equal(w.food, 99.6);
+  g.move(0, 1);
+  assert.equal(w.y, 0);
+  g.dig(4, 1);
+  assert.equal(g.view.job, null);
+  assert.equal(g.view.lights[13], 0);
+  g.portable();
+  assert.ok(g.view.lights[13]);
+  assert.equal(g.view.lights[22], 0);
+  g.dig(4, 1);
+  g.tick(0.5);
+  await Promise.resolve();
+  assert.ok(g.view.lights[22]);
+  g.move(0, 1);
+  g.portable();
+  assert.equal(w.torches.length, 1);
+  assert.equal(w.torches[0].y, 1);
+  g.attack();
+  assert.ok(Math.abs(w.food - 99.08) < 0.0001);
+});

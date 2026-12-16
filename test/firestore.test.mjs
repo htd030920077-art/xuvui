@@ -131,5 +131,29 @@ test('Firestore game rules enforce farm and wallet on the server',async t=>{
       assert.equal(after.round,2);assert.equal(after.coins,before.coins+20);assert.deepEqual(after.bag,{'11':1,'5':1});
       await assertFails(sdk.updateDoc(ref,{op:'dig',arg:0,'bag.5':500,'dug.0':true,last:sdk.serverTimestamp()}));
     });
+    await t.test('Only admin creates gift codes, unique claims, atomic budget and pause',async()=>{
+      const {mineStore}=await import('../public/mine-store.js');
+      const admin=mineStore((await farm('operator-admin')).api.mine)
+      const a=await farm('minerA'), A=mineStore(a.api.mine), B=mineStore((await farm('minerB')).api.mine)
+      const gift=sdk.doc(a.db,'mineGifts','WELCOME'),me=sdk.doc(a.db,'miners','minerA')
+      await assert.rejects(A.createGift('WELCOME',100,2))
+      await admin.createGift('WELCOME',100,2)
+      await assert.rejects(A.listGifts())
+      await assert.rejects(A.toggleGift('WELCOME',false))
+      await assertFails(sdk.updateDoc(me,{op:'gift',trade:'WELCOME',arg:0,coins:sdk.increment(100)}))
+      await assertFails(sdk.updateDoc(gift,{used:1}))
+      await admin.toggleGift('WELCOME',false)
+      await assert.rejects(A.redeem('WELCOME'))
+      await admin.toggleGift('WELCOME',true)
+      const before=(await sdk.getDoc(me)).data().coins
+      assert.equal(await A.redeem('welcome'),100)
+      await assert.rejects(A.redeem('WELCOME'))
+      assert.equal((await sdk.getDoc(me)).data().coins,before+100)
+      await B.redeem('WELCOME')
+      await admin.createGift('SINGLE',20,1)
+      const race=await Promise.allSettled([A.redeem('SINGLE'),B.redeem('SINGLE')])
+      assert.equal(race.filter(r=>r.status==='fulfilled').length,1)
+      assert.equal((await admin.listGifts()).find(g=>g.code==='SINGLE').used,1)
+    });
   } finally {await env.cleanup();}
 });

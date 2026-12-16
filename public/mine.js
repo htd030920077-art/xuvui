@@ -12,9 +12,9 @@ import {
   times,
   validChat,
 } from './mine-core.js';
-import { mineStore } from './mine-store.js';
-import { world, monsters } from './mine-world.js';
-import { draw, icon, shops, npcs } from './mine-art.js';
+import { mineStore } from './mine-store.js?v=7';
+import { world, monsters } from './mine-world.js?v=7';
+import { draw, icon, shops, npcs } from './mine-art.js?v=7';
 
 const fmt = (n) => n.toLocaleString('vi-VN');
 const el = (tag, text) => {
@@ -33,24 +33,39 @@ const failure = (e) =>
     ? 'Máy chủ từ chối thao tác. Kiểm tra Rules, số dư, ô trống và trang bị đang mặc.'
     : e.message;
 export function mountMine(root, cloud, login, refresh, signed) {
-  root.innerHTML = `<div class="mine-title"><a href="#home">‹ Mini game</a><h1>Mỏ khoáng sản</h1><b id="purse"></b></div>
+  root.innerHTML = `<div class="mine-title"><a href="#home">‹ Trang chủ</a><h1>Mỏ khoáng sản</h1></div>
  <div id="mode"></div><div id="mine-loading">Đang mở đường vào mỏ…</div>
  <div class="mine-grid" hidden>
+ <header class="mine-bar">
+ <a href="#home" aria-label="Trang chủ"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 11 12 2l10 9h-3v10h-5v-7h-4v7H5V11Z"/></svg>Trang chủ</a>
+ <span class="mine-logo">MỎ KHOÁNG SẢN</span><b id="purse"></b>
+ <button id="gift-open">Giftcode</button>
+ <button id="camp-open">☰ Trại & chat</button>
+ <button id="expand-screen" aria-label="Bật hoặc tắt toàn màn hình">⛶</button>
+ </header>
  <div class="console">
- <div class="vitals"><span>♥ <b></b></span><span>Độ no <b></b></span><span>Nước <b></b></span></div>
- <canvas id="pit" width="432" height="480" aria-label="Mỏ 9 cột, chạm ô sát người để đào"></canvas>
+ <div class="wing left-wing">
+ <div class="vitals"><span>Máu <b></b></span><span>Độ no <b></b></span><span>Nước <b></b></span></div>
+ <div class="controls"><small>DI CHUYỂN</small><div class="pad"><i></i></div></div>
+ </div>
+ <div class="shaft">
  <div class="depth"><span></span><span></span></div>
- <div id="trade-alert" hidden></div><div id="mine-msg" role="status"></div>
- <div class="pad"></div>
- <div class="quick"></div></div>
- <div class="mine-side"><div class="booth"><h2>Trại thợ mỏ</h2><div id="npc-menu"></div><div id="equipment"></div></div>
+ <canvas id="pit" width="432" height="384" aria-label="Mỏ 9 cột, chạm ô sát người để đào"></canvas>
+ <div id="mine-msg" role="status"></div></div>
+ <div class="wing right-wing">
+ <div class="quick"></div>
+ <div class="controls"><small>ĐÀO KHỐI</small><div class="dig-pad"></div></div>
+ </div>
+ </div></div>
+ <dialog id="camp"><div class="dialog-header"><h2>Trại thợ mỏ</h2><button id="camp-close" class="close" aria-label="Đóng trại">×</button></div>
+ <div class="mine-side"><div class="booth"><div id="npc-menu"></div><div id="equipment"></div><button id="mine-sound" aria-pressed="false">Âm thanh · Tắt</button><div id="trade-alert" hidden></div></div>
  <div class="booth"><h2>Trò chuyện chung</h2><div id="chats"></div>
- <form id="chat-form"><input required maxlength="100" aria-label="Tin nhắn" placeholder="Tối đa 100 ký tự"><button>Gửi</button></form></div>
+ <p id="chat-status" role="status"></p><form id="chat-form"><input required maxlength="100" aria-label="Tin nhắn" placeholder="Tối đa 100 ký tự"><button>Gửi</button></form></div>
  <details class="booth"><summary>Cách chơi &amp; sinh tồn</summary>
- <p>Chạm ô viền vàng hoặc dùng phím mũi tên để đào và leo thang. Chạm quái hoặc nhấn Đánh (phím cách) khi đứng sát. Nhấn Về shop để về trại an toàn. Chạm NPC để mua hoặc bán.</p>
+ <p>Kéo nút tròn hoặc dùng phím mũi tên để đi. Nhấn bốn nút đào, W A S D hoặc chạm ô viền vàng để phá khối. Bước xuống ô đầu tiên rồi đặt đuốc. Dời đuốc miễn phí khi đi sâu hơn. Ánh sáng dừng ở vách đá. Chạm quái hoặc nhấn Đánh (phím cách) khi đứng sát. Nhấn Về shop để về trại an toàn. Chạm NPC để mua hoặc bán.</p>
  <p>Đào hết 1.000 khối nhận 20 xu và tạo mỏ mới. Hang trống không tính. Quặng quý nằm sâu hơn. Đá bán theo nhóm 3, phần lẻ vẫn nằm trong balo.</p>
  <p>Đào và đánh làm đói. Đi lại, đào và đánh tiêu hao nước. Hết no mất 50 máu/giây, hết nước mất 100. Hết máu hồi sinh ở trại, giữ balo. Đặt đuốc từ balo khi ở dưới mỏ.</p>
- <p>Nhện phóng độc trong 6 ô. Tránh vòng đỏ khi quái bom đếm ngược. Zombie chạy nhanh hơn bạn 30%. Bộ xương bắn trong 4 ô và làm chậm.</p></details></div></div>
+ <p>Nhện phóng độc trong 6 ô. Tránh vòng đỏ khi quái bom đếm ngược. Zombie chạy nhanh hơn bạn 30%. Bộ xương bắn trong 4 ô và làm chậm.</p></details></div></dialog>
  <dialog id="booth-dialog"><div class="dialog-header"><h2></h2><button class="close" aria-label="Đóng">×</button></div><div id="booth-body"></div><p id="mine-error" role="alert"></p></dialog>`;
   const $ = (sel) => root.querySelector(sel),
     panel = $('#booth-dialog'),
@@ -77,6 +92,45 @@ export function mountMine(root, cloud, login, refresh, signed) {
     notice = '',
     until = 0,
     lastPaint = 0;
+  // Short synthesized cues, opt-in only. The mine never downloads audio.
+  let audio = null,
+    previousJob = null,
+    strike = -1,
+    previousHp = 0;
+  function tone(hz, end, seconds, type = 'sine', delay = 0) {
+    if (!audio || audio.state !== 'running') return;
+    const osc = audio.createOscillator(),
+      volume = audio.createGain(),
+      now = audio.currentTime + delay;
+    osc.type = type;
+    osc.frequency.setValueAtTime(hz, now);
+    osc.frequency.exponentialRampToValueAtTime(end, now + seconds);
+    volume.gain.setValueAtTime(0.0001, now);
+    volume.gain.exponentialRampToValueAtTime(0.055, now + 0.005);
+    volume.gain.exponentialRampToValueAtTime(0.0001, now + seconds);
+    osc.connect(volume).connect(audio.destination);
+    osc.start(now);
+    osc.stop(now + seconds);
+  }
+  const sound = $('#mine-sound');
+  sound.onclick = async () => {
+    if (audio) {
+      audio.close();
+      audio = null;
+    } else
+      try {
+        audio = new AudioContext();
+        await audio.resume();
+        tone(440, 660, 0.12);
+        tone(660, 880, 0.16, 'sine', 0.1);
+      } catch {
+        audio = null;
+        sound.textContent = 'Thiết bị chưa hỗ trợ âm thanh';
+        return;
+      }
+    sound.textContent = 'Âm thanh · ' + (audio ? 'Bật' : 'Tắt');
+    sound.setAttribute('aria-pressed', String(!!audio));
+  };
   const key = () => 'xv.mine.v1.' + (store ? cloud.uid : 'trial');
   const read = () => {
     try {
@@ -100,6 +154,7 @@ export function mountMine(root, cloud, login, refresh, signed) {
   function report(e) {
     if (closed) return;
     if (panel.open) err.textContent = failure(e);
+    else if ($('#camp').open) $('#chat-status').textContent = failure(e);
     else notify(failure(e));
   }
   async function run(fn) {
@@ -162,11 +217,19 @@ export function mountMine(root, cloud, login, refresh, signed) {
     p = next;
     if (game) {
       game.update(next);
-      if (panel.open && shop !== 4) show(shop);
+      if (panel.open && shop !== 4 && shop !== 6) show(shop);
       return;
     }
     loading.hidden = true;
     grid.hidden = false;
+    document.body.classList.add('in-pit');
+    root.classList.add('playing');
+    if (!store)
+      $('#mode')
+        .querySelector('button')
+        ?.addEventListener('click', () => menu.close());
+    $('.mine-side').prepend($('#mode'));
+    $('#camp-open').title = 'Shop, chat, trao đổi và hướng dẫn';
     game = world(p, read()?.w, save, notify, change);
     save(game.view.w);
     if (store) {
@@ -193,6 +256,11 @@ export function mountMine(root, cloud, login, refresh, signed) {
     } else {
       setPlayer(apply(p, op, k, Date.now()));
       save(game.view.w);
+    }
+    if (op === 'dig') tone(330, 620, 0.12);
+    if (op === 'sell' || op === 'buy') {
+      tone(600, 840, 0.14);
+      tone(920, 1100, 0.12, 'sine', 0.1);
     }
   }
   function action(op, k) {
@@ -226,9 +294,10 @@ export function mountMine(root, cloud, login, refresh, signed) {
     e.preventDefault();
     const input = $('#chat-form input'),
       text = input.value.trim().normalize('NFC');
-    if (!validChat(text)) return notify('Chỉ gửi chữ, số và dấu câu đơn giản. Không gửi link.');
+    if (!validChat(text)) return report(Error('Chỉ gửi chữ, số và dấu câu đơn giản. Không gửi link.'));
     run(async () => {
       await store.send(p.name, text);
+      $('#chat-status').textContent = '';
       input.value = '';
     });
   };
@@ -239,7 +308,7 @@ export function mountMine(root, cloud, login, refresh, signed) {
     store
       .respond(id, status)
       .catch((e) => {
-        if (offers.some(t => t.id === id)) report(e);
+        if (offers.some((t) => t.id === id)) report(e);
       })
       .finally(() => {
         if (status !== 'done') pending.delete(id);
@@ -247,6 +316,7 @@ export function mountMine(root, cloud, login, refresh, signed) {
   }
   function renderDeals() {
     if (closed) return;
+    $('#camp-open').textContent = offers.length ? '☰ Trại (' + offers.length + ')' : '☰ Trại & chat';
     $('#npc-menu').lastChild.textContent = 'Đổi đồ' + (offers.length ? ' (' + offers.length + ')' : '');
     const alert = $('#trade-alert');
     alert.replaceChildren();
@@ -288,6 +358,8 @@ export function mountMine(root, cloud, login, refresh, signed) {
         const left = Math.ceil((t.at.toMillis() + 10000 - Date.now()) / 1000),
           timer = $('#deal-' + t.id);
         const quick = $('#quick-' + t.id);
+        if (t === offers.find((a) => a.status === 'waiting'))
+          $('#camp-open').textContent = left > 0 ? 'Đổi đồ · ' + left + 's' : 'Trao đổi';
         if (quick) quick.textContent = left > 0 ? left + ' giây ' : 'Đang chờ hoàn tất ';
         if (left <= 0 && !pending.has(t.id)) respond(t.id, 'done');
         if (timer) {
@@ -374,7 +446,9 @@ export function mountMine(root, cloud, login, refresh, signed) {
   }
   function show(i) {
     if (!game || game.view.pending) return;
-    hold = null;
+    release();
+    menu.close();
+    if (shop !== i) panel.scrollTop = 0;
     shop = i;
     body.replaceChildren();
     err.textContent = '';
@@ -383,6 +457,16 @@ export function mountMine(root, cloud, login, refresh, signed) {
       ' · ' +
       fmt(p.coins) +
       ' xu';
+    if (i < 5 && game.view.w.y === -1) {
+      const tabs = el('div');
+      tabs.className = 'mine-tabs';
+      shops.forEach((name, index) => {
+        const tab = button(name, () => show(index));
+        tab.setAttribute('aria-pressed', String(i === index));
+        tabs.append(tab);
+      });
+      body.append(tabs);
+    }
     if (i === 0) {
       if (store) {
         const amount = el('input');
@@ -472,7 +556,10 @@ export function mountMine(root, cloud, login, refresh, signed) {
   }
   $('#booth-dialog .close').onclick = () => panel.close();
   function booth(i) {
-    if (game.view.w.y !== -1) return notify('Nhấn Về shop để trở lại trại.');
+    if (game.view.w.y !== -1 && i !== 4) {
+      menu.close();
+      return notify('Nhấn Về shop để trở lại trại.');
+    }
     show(i);
   }
   function back() {
@@ -484,29 +571,88 @@ export function mountMine(root, cloud, login, refresh, signed) {
   }
   shops.forEach((n, i) => $('#npc-menu').append(button(n, () => booth(i))));
   $('.quick').append(
-    button('↑ Về shop', back),
+    button('Về shop', back),
     button('Balo', () => show(5)),
+    button('Đặt đuốc', () => game.portable()),
     button('Đánh', () => game.attack()),
   );
+  const menu = $('#camp'),
+    pad = $('.pad'),
+    digpad = $('.dig-pad');
   const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-  Object.entries(directions).forEach(([key, d], i) => {
-    const b = button(['← Trái', 'Phải →', '↑ Nhảy', '↓ Đào'][i], (e) => {
-      if (!e.detail) game.move(...d);
-    });
-    b.onpointerdown = (e) => {
-      b.setPointerCapture(e.pointerId);
-      hold = key;
-      game.move(...d);
-    };
-    b.onlostpointercapture = () => (hold = null);
-    $('.pad').append(b);
+  const keys = Object.keys(directions);
+  const turned = () => getComputedStyle(grid).getPropertyValue('--turned').trim() === '1';
+  function relative(event, target) {
+    const r = target.getBoundingClientRect(),
+      x = (event.clientX - r.left) / r.width,
+      y = (event.clientY - r.top) / r.height;
+    return turned() ? [y, 1 - x] : [x, y];
+  }
+  function drill(key) {
+    if (!game || panel.open || menu.open) return;
+    const [dx, dy] = directions[key],
+      { w } = game.view;
+    game.dig(w.x + dx, w.y + dy);
+  }
+  function steer(key) {
+    pad.dataset.dir = key || '';
+    hold = key;
+    if (key) game.move(...directions[key]);
+  }
+  keys.forEach((key, i) => {
+    const label = ['trái', 'phải', 'lên', 'xuống'][i];
+    for (const isDig of [false, true]) {
+      const b = button(['←', '→', '↑', '↓'][i], (e) => {
+        if (isDig) drill(key);
+        else if (!e.detail) game.move(...directions[key]);
+      });
+      b.className = key;
+      b.setAttribute('aria-label', (isDig ? 'Đào ' : 'Đi ') + label);
+      (isDig ? digpad : pad).append(b);
+    }
   });
+  let pointer = null;
+  function drag(e) {
+    if (pointer !== e.pointerId) return;
+    const [u, v] = relative(e, pad),
+      x = u - 0.5,
+      y = v - 0.5;
+    const key =
+      Math.hypot(x, y) < 0.1
+        ? null
+        : Math.abs(x) > Math.abs(y)
+          ? x < 0
+            ? keys[0]
+            : keys[1]
+          : y < 0
+            ? keys[2]
+            : keys[3];
+    if (hold !== key) steer(key);
+  }
+  pad.onpointerdown = (e) => {
+    if (pointer !== null) return;
+    e.preventDefault();
+    pointer = e.pointerId;
+    pad.setPointerCapture(pointer);
+    drag(e);
+  };
+  pad.onpointermove = drag;
+  pad.onlostpointercapture = release;
+  pad.onpointercancel = release;
   function keydown(e) {
-    if (!game || panel.open || /INPUT|SELECT/.test(e.target.tagName)) return;
+    if (
+      !game ||
+      panel.open ||
+      menu.open ||
+      e.target.closest('dialog') ||
+      /INPUT|SELECT/.test(e.target.tagName)
+    )
+      return;
+    const key = { a: keys[0], d: keys[1], w: keys[2], s: keys[3] }[e.key.toLowerCase()];
+    if (key && !e.repeat) drill(key);
     if (e.key in directions) {
       e.preventDefault();
-      hold = e.key;
-      if (!e.repeat) game.move(...directions[hold]);
+      if (!e.repeat) steer(e.key);
     }
     if (e.key === ' ' && e.target.tagName !== 'BUTTON') {
       e.preventDefault();
@@ -514,15 +660,80 @@ export function mountMine(root, cloud, login, refresh, signed) {
     }
   }
   function release() {
+    pointer = null;
     hold = null;
+    pad.dataset.dir = '';
   }
   canvas.onclick = (e) => {
-    const r = canvas.getBoundingClientRect(),
-      x = Math.floor((9 * (e.clientX - r.left)) / r.width),
-      y = top + Math.floor((10 * (e.clientY - r.top)) / r.height);
-    if (y < 0 && game.view.w.y < 0 && npcs.includes(x)) return booth(npcs.indexOf(x));
-    if (game.view.w.mobs.some((m) => m.x === x && m.y === y && m.hp > 0)) return game.attack();
+    const [u, v] = relative(e, canvas);
+    const x = Math.floor(9 * u),
+      y = top + Math.floor(8 * v),
+      { w, lights } = game.view;
+    if (y < 0 && w.y < 0 && npcs.includes(x)) return booth(npcs.indexOf(x));
+    if (lights[y * 9 + x] && w.mobs.some((m) => m.x === x && m.y === y && m.hp > 0))
+      return game.attack();
     game.dig(x, y);
+  };
+  function openCamp() {
+    release();
+    menu.showModal();
+  }
+  $('#camp-open').onclick = openCamp;
+  $('#camp-close').onclick = () => menu.close();
+  $('#gift-open').onclick = () => {
+    release();
+    shop = 6;
+    $('#booth-dialog h2').textContent = 'Nhập giftcode';
+    body.replaceChildren();
+    err.textContent = '';
+    if (!store) {
+      body.append(
+        el('p', 'Cần đăng nhập Google và kết nối Firestore để nhận mã. Xu thử không chuyển vào ví.'),
+      );
+      if (!signed && !cloud)
+        body.append(
+          button('Đăng nhập Google', () => {
+            panel.close();
+            login();
+          }),
+        );
+    } else {
+      const form = el('form'),
+        input = el('input'),
+        submit = el('button', 'Nhận xu mỏ');
+      input.required = true;
+      input.maxLength = 24;
+      input.placeholder = 'Nhập mã do admin phát';
+      input.setAttribute('aria-label', 'Giftcode');
+      input.autocomplete = 'off';
+      input.autocapitalize = 'characters';
+      form.append(el('p', 'Mỗi tài khoản nhận một lần cho mỗi mã.'), input, submit);
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        run(async () => {
+          submit.disabled = true;
+          try {
+            const reward = await store.redeem(input.value);
+            form.replaceChildren(el('h3', 'Đã nhận +' + fmt(reward) + ' xu mỏ!'));
+          } finally {
+            submit.disabled = false;
+          }
+        });
+      };
+      body.append(form);
+    }
+    panel.showModal();
+  };
+  $('#expand-screen').onclick = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else {
+        await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+        await screen.orientation?.lock?.('landscape');
+      }
+    } catch {
+      notify('Trình duyệt giới hạn toàn màn hình. Hãy xoay ngang máy.');
+    }
   };
   const vitals = [...root.querySelectorAll('.vitals span')];
   function loop(now) {
@@ -531,14 +742,25 @@ export function mountMine(root, cloud, login, refresh, signed) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     if (document.hidden) return;
-    if (!panel.open) {
+    if (!panel.open && !menu.open && !document.querySelector('#auth-dialog[open]')) {
       if (hold && !game.view.job) game.move(...directions[hold]);
       game.tick(dt);
     }
     if (now - lastPaint < 32) return;
     lastPaint = now;
     const { w, job, pending } = game.view;
-    top = Math.max(-4, Math.min(110, w.y - 4));
+    top = Math.max(-4, Math.min(112, w.y - 3));
+    if (job && job !== previousJob) strike = -1;
+    if (job && !pending) {
+      const beat = Math.floor((job.progress * times[job.t]) / 350);
+      if (beat !== strike) {
+        tone(230, 61, 0.095, 'triangle');
+        strike = beat;
+      }
+    }
+    if (w.hp < previousHp) tone(130, 44, 0.17, 'triangle');
+    previousHp = w.hp;
+    previousJob = job;
     draw(ctx, game.view, top);
     if (now - lastSave > 1000) {
       save(w);
@@ -553,8 +775,9 @@ export function mountMine(root, cloud, login, refresh, signed) {
         v = vitals[i];
       set(v.firstElementChild, Math.ceil(n) + '/' + max);
       v.style.setProperty('--fill', (n / max) * 100 + '%');
+      v.classList.toggle('low', n / max <= 0.2);
     });
-    set($('#purse'), fmt(p.coins) + ' xu mỏ');
+    set($('#purse'), fmt(p.coins) + (store ? ' xu mỏ' : ' xu thử'));
     set(
       $('.depth span'),
       (w.y < 0 ? 'Trại' : 'Tầng ' + (w.y + 1) + '/120') + ' · ' + Object.keys(p.dug).length + '/1.000',
@@ -563,7 +786,11 @@ export function mountMine(root, cloud, login, refresh, signed) {
       $('.depth span:last-child'),
       picks[p.pick] + ' · ' + Object.keys(p.bag).length + '/' + p.slots + ' ô',
     );
-    const m = w.mobs.find((m) => m.hp > 0 && Math.hypot(w.x - m.x, w.y - m.y) <= 2);
+    const torchButton = $('.quick button:nth-child(3)');
+    set(torchButton, w.torches.some((a) => a.portable) ? 'Dời đuốc' : 'Đặt đuốc');
+    const m = w.mobs.find(
+      (m) => game.view.lights[9 * m.y + m.x] && m.hp > 0 && Math.hypot(w.x - m.x, w.y - m.y) <= 2,
+    );
     set(
       $('#mine-msg'),
       pending
@@ -578,7 +805,11 @@ export function mountMine(root, cloud, login, refresh, signed) {
                 ? 'Chậm 30%'
                 : m
                   ? monsters[m.type] + ' · ' + m.hp + ' máu'
-                  : 'Chạm ô viền vàng để đào hoặc di chuyển.',
+                  : w.y < 0
+                    ? 'Đào xuống để vào mỏ'
+                    : !game.view.lights[w.y * 9 + w.x + 9] && w.y < 119
+                      ? 'Dời đuốc để nhìn rõ hơn'
+                      : 'Chạm ô viền vàng để đào',
     );
     const st = stats(p);
     set(
@@ -609,6 +840,10 @@ export function mountMine(root, cloud, login, refresh, signed) {
   else preview('');
   return () => {
     pause();
+    document.body.classList.remove('in-pit');
+    root.classList.remove('playing');
+    audio?.close();
+    audio = null;
     closed = true;
     cancelAnimationFrame(frame);
     stops.forEach((stop) => stop());

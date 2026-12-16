@@ -38,9 +38,34 @@ export function scene(p) {
     }),
   };
 }
+// Light spreads through open tunnels and stops on the first solid face.
+export function lightMap(p, w) {
+  const field = new Uint8Array(1080),
+    queue = [];
+  for (let i = 0; i < 9; i++) field[i] = 1;
+  for (const a of w.torches) {
+    const i = cell(a.x, a.y);
+    if (a.y >= 0 && a.y < 120 && empty(p, i)) {
+      field[i] = 5;
+      queue.push(i);
+    }
+  }
+  for (let j = 0; j < queue.length; j++) {
+    const i = queue[j],
+      power = field[i] - 1;
+    if (power < 1) continue;
+    for (const k of [i + 9, i - 9, i + 1, i - 1]) {
+      if (k < 0 || k >= 1080 || Math.abs((k % 9) - (i % 9)) > 1 || field[k] >= power) continue;
+      field[k] = power;
+      if (empty(p, k)) queue.push(k);
+    }
+  }
+  return field;
+}
 export function world(initial, saved, save, notify, change) {
   let p = initial,
     w = saved?.round === p.round ? saved : scene(p),
+    lights = lightMap(p, w),
     job = null,
     fx = [],
     pending = false,
@@ -64,6 +89,7 @@ export function world(initial, saved, save, notify, change) {
     w.y = -1;
     w.poison = w.slow = 0;
     w.step = 0;
+    w.travel = 0;
     fx = [];
   }
   function move(dx, dy) {
@@ -71,12 +97,12 @@ export function world(initial, saved, save, notify, change) {
     const x = w.x + dx,
       y = w.y + dy;
     if (dx) w.face = dx;
-    if (!open(x, y)) {
-      if (y >= 0 && y < 120 && x >= 0 && x < 9) dig(x, y);
-      return;
-    }
+    if (!open(x, y)) return;
     if (w.step > 0) return;
     job = null;
+    w.dx = dx;
+    w.dy = dy;
+    w.travel = 0.14;
     w.x = x;
     w.y = y;
     w.step = 0.25 / (w.poison > 0 ? 0.4 : w.slow > 0 ? 0.7 : 1);
@@ -87,7 +113,9 @@ export function world(initial, saved, save, notify, change) {
     if (pending || !adjacent(x, y) || x < 0 || x >= 9 || y < 0 || y >= 120)
       return notify('Chọn một ô sát bên, trên hoặc dưới.');
     const i = cell(x, y);
-    if (empty(p, i)) return move(x - w.x, y - w.y);
+    if (!lights[i]) return notify('Quá tối! Đặt đuốc tại chỗ đứng.');
+    if (empty(p, i)) return notify('Ô trống · dùng cần di chuyển.');
+    if (job?.i === i) return;
     try {
       apply(p, 'dig', i, Date.now());
     } catch (e) {
@@ -104,10 +132,11 @@ export function world(initial, saved, save, notify, change) {
       await change('dig', j.i);
       if (w.round !== p.round) {
         w = scene(p);
+        lights = lightMap(p, w);
         notify('Đã dọn sạch mỏ! +20 xu · Mỏ mới đã mở.');
         return;
       }
-      w.food = Math.max(0, w.food - 1 - j.t * 0.25);
+      w.food = Math.max(0, w.food - 0.4 - j.t * 0.1);
       disturb(0.5);
       effect('burst', j, colors[j.t]);
       effect('text', j, '#fff4aa', '+1 ' + names[j.t]);
@@ -125,7 +154,7 @@ export function world(initial, saved, save, notify, change) {
     w.cd = 0.42;
     job = null;
     disturb(0.25);
-    w.food = Math.max(0, w.food - 0.3);
+    w.food = Math.max(0, w.food - 0.12);
     const m = w.mobs
       .filter((m) => m.hp > 0 && distance(w, m) <= 1.5)
       .sort((a, b) => distance(w, a) - distance(w, b))[0];
@@ -207,6 +236,7 @@ export function world(initial, saved, save, notify, change) {
   }
   function tick(dt) {
     clock += dt;
+    w.travel = Math.max(0, (w.travel || 0) - dt);
     w.step -= dt;
     w.cd -= dt;
     w.slow -= dt;
@@ -240,8 +270,19 @@ export function world(initial, saved, save, notify, change) {
       if (job.progress >= 1) finish(job);
     }
   }
+  function portable() {
+    if (w.y < 0) return notify('Xuống hầm để đặt đuốc.');
+    if (job || pending) return notify('Chờ đào xong để dời đuốc.');
+    if (w.torches.some((a) => a.x === w.x && a.y === w.y)) return notify('Ô này đã có đuốc.');
+    w.torches = w.torches.filter((a) => !a.portable);
+    w.torches.push({ x: w.x, y: w.y, portable: true });
+    lights = lightMap(p, w);
+    save(w);
+    notify('Đã đặt đuốc · sáng tối đa 4 ô.');
+  }
   function consume(k) {
     if (k === 6) w.torches.push({ x: w.x, y: w.y });
+    if (k === 6) lights = lightMap(p, w);
     if (k === 7 || k === 8) w.food = Math.min(100, w.food + (k === 7 ? 8 : 6));
     if (k === 9 || k === 10) w.water = Math.min(100, w.water + (k === 9 ? 10 : 6));
     save(w);
@@ -252,9 +293,10 @@ export function world(initial, saved, save, notify, change) {
     tick,
     attack,
     consume,
+    portable,
     reset,
     get view() {
-      return { w, p, job, fx, clock, pending };
+      return { w, p, job, fx, clock, pending, lights };
     },
     update(next) {
       p = next;
@@ -263,6 +305,7 @@ export function world(initial, saved, save, notify, change) {
         job = null;
         notify('Đã mở mỏ mới · thưởng 20 xu');
       }
+      lights = lightMap(p, w);
       const max = stats(p).hp;
       w.hp = Math.max(1, Math.min(max, w.hp + Math.max(0, max - w.max)));
       w.max = max;
