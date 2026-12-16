@@ -1,3 +1,4 @@
+import { initializeAdvertising } from './advertising.js';
 import { renderFarmScene } from './farm-scene.js';
 import { createFirestoreFarm } from './firestore-farm.js';
 import { UPGRADE_PRICES, MAX_LEVEL, LAY_INTERVAL, eggsPerBatch } from './farm-rules.js';
@@ -214,4 +215,5 @@ async function init(){
 setInterval(updateClock,1000);
 setInterval(()=>{if(state && !farmBackend && document.visibilityState==='visible')refresh();},30000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible' && state)refresh();});
+initializeAdvertising();
 init();

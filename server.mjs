@@ -91,7 +91,7 @@ function issueSession(id) {
 }
 const staticFiles = { '/': ['index.html','text/html; charset=utf-8'], '/index.html': ['index.html','text/html; charset=utf-8'], '/farm.svg': ['public/farm.svg','image/svg+xml'], '/banks.json': ['public/banks.json','application/json; charset=utf-8'], '/style.css': ['public/style.css','text/css; charset=utf-8'], '/app.js': ['public/app.js','text/javascript; charset=utf-8'], '/admin': ['public/admin.html','text/html; charset=utf-8'], '/admin.js': ['public/admin.js','text/javascript; charset=utf-8'] };
 for (const asset of ['style.css', 'app.js', 'farm.svg', 'banks.json']) staticFiles[`/public/${asset}`] = staticFiles[`/${asset}`];
-for (const asset of ['google-auth.js', 'firebase-config.js', 'farm-rules.js', 'firestore-farm.js', 'farm-scene.js', 'admin-firebase.js', 'setup-firestore.js']) staticFiles[`/public/${asset}`] = [`public/${asset}`, 'text/javascript; charset=utf-8'];
+for (const asset of ['google-auth.js', 'firebase-config.js', 'farm-rules.js', 'firestore-farm.js', 'farm-scene.js', 'admin-firebase.js', 'setup-firestore.js', 'ad-config.js', 'advertising.js']) staticFiles[`/public/${asset}`] = [`public/${asset}`, 'text/javascript; charset=utf-8'];
 staticFiles['/firestore.rules'] = ['firestore.rules','text/plain; charset=utf-8'];
 staticFiles['/public/setup-firestore.html'] = ['public/setup-firestore.html','text/html; charset=utf-8'];
 staticFiles['/public/admin-firebase.html'] = ['public/admin-firebase.html','text/html; charset=utf-8'];
