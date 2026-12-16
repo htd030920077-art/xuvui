@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 520" fill="none">
+<defs><linearGradient id="land" x1="320" y1="210" x2="320" y2="500" gradientUnits="userSpaceOnUse"><stop stop-color="#b9cf81"/><stop offset="1" stop-color="#89b36a"/></linearGradient><linearGradient id="roof" x1="230" y1="165" x2="428" y2="215" gradientUnits="userSpaceOnUse"><stop stop-color="#c27149"/><stop offset="1" stop-color="#a95736"/></linearGradient><filter id="shadow"><feGaussianBlur stdDeviation="7"/></filter><g id="hen"><ellipse cy="18" rx="25" ry="9" fill="#668353" opacity=".2"/><path d="M-7 20v9m16-9v9m-20 0h7m10 0h7" stroke="#bd7935" stroke-width="3" stroke-linecap="round"/><path d="M-22-4q-15-18-21-5 1 18 15 20" fill="#e9d6aa"/><ellipse cy="3" rx="27" ry="23" fill="#fff9e9"/><path d="M-13-2q-6 20 14 19" stroke="#e3d4af" stroke-width="3" stroke-linecap="round"/><ellipse cx="17" cy="-17" rx="15" ry="18" fill="#fff9e9"/><path d="M8-31q-5-15 3-13 3 0 4 8 3-15 8-10 5 3 0 13" fill="#c55a43"/><path d="m30-19 13 5-13 5" fill="#dcaa4c"/><circle cx="22" cy="-20" r="2.5" fill="#304431"/><path d="M27-3q7 10 0 12-6 0-5-9" fill="#cb624d"/></g><g id="tree"><path d="M0 0v-65" stroke="#806f42" stroke-width="12" stroke-linecap="round"/><ellipse cy="-78" rx="37" ry="47" fill="#668e50"/><ellipse cx="-12" cy="-88" rx="25" ry="33" fill="#789f5c"/></g><g id="flower"><path d="M0 0v-18" stroke="#78974f" stroke-width="2"/><path d="M0-8q-12-10-10 1z" fill="#78974f"/><circle cy="-21" r="7" fill="#f2d074"/><circle cy="-21" r="3" fill="#b38343"/></g></defs>
+<ellipse cx="326" cy="456" rx="260" ry="37" fill="#6c8350" opacity=".13" filter="url(#shadow)"/>
+<path d="M43 334q-9-51 53-77L286 186q39-17 82 0l210 88q71 37 29 93l-174 93q-69 41-143 16L73 391q-33-16-30-57" fill="#799d5e"/>
+<path d="m74 292 206-87q42-18 89 0l206 85q57 24 9 56l-183 99q-65 32-121 9L72 365q-57-29 2-73" fill="url(#land)"/>
+<path d="m344 303 30 21-93 114-42-18z" fill="#ddc797"/><path d="m261 428 23-29m-6-2 25-30m-3-4 26-31" stroke="#cbb58a" stroke-width="2" stroke-dasharray="9 11"/>
+<use href="#tree" transform="translate(112 306) scale(.85)"/><use href="#tree" transform="translate(506 299) scale(.9)"/><use href="#tree" transform="translate(550 323) scale(.65)"/>
+<ellipse cx="325" cy="310" rx="115" ry="26" fill="#718957" opacity=".23"/>
+<path d="m225 227 119-32 80 41v87l-119 39-80-43z" fill="#edd7a6"/>
+<path d="m305 253 119-28v98l-119 39z" fill="#e4c891"/>
+<path d="m225 227 41-63 78 31-39 58z" fill="#f2ddb5"/>
+<path d="m216 226 48-77 89 34 83 45-129 38-43-84-35 50z" fill="url(#roof)"/>
+<path d="m264 149 43 117m-28-110 43 105m-29-99 43 95m-28-90 43 86m-26-81 41 76m-25-68 39 64m-22-56 38 52" stroke="#d38a60" stroke-width="3"/>
+<path d="m244 319 0-50q17-34 37 7v58" fill="#6b6544"/><path d="m250 320 0-47q11-21 24 6v48" fill="#4d5538"/>
+<path d="m334 276 30-9v27l-30 10z" fill="#7b8b62" stroke="#faf0d2" stroke-width="5"/><path d="m379 262 25-8v27l-25 9z" fill="#7b8b62" stroke="#faf0d2" stroke-width="5"/>
+<path d="m352 273 0 24m39-37v24" stroke="#faf0d2" stroke-width="3"/>
+<path d="m234 329-22 31 50 20 23-34" fill="#c4a36c"/><path d="m228 340 48 20m-55-9 47 19" stroke="#e3ca94" stroke-width="4"/>
+<g stroke="#f5e9c9" stroke-width="8" stroke-linecap="round"><path d="m77 346 122 52m-115-74v45m38-30v45m39-29v45m38-29v45"/><path d="m421 388 141-69m-141 46v47m46-70v48m47-71v48m48-73v48"/></g>
+<g fill="#e4cf91"><ellipse cx="389" cy="367" rx="36" ry="15"/><ellipse cx="465" cy="339" rx="25" ry="11"/></g><g fill="#fff7df"><ellipse cx="380" cy="362" rx="7" ry="10" transform="rotate(-18 380 362)"/><ellipse cx="397" cy="361" rx="7" ry="10" transform="rotate(20 397 361)"/><ellipse cx="463" cy="335" rx="6" ry="9"/></g>
+<use href="#hen" transform="translate(309 374) scale(.92)"/><use href="#hen" transform="translate(159 314) scale(.68)"/><use href="#hen" transform="translate(433 301) scale(.65)"/>
+<g stroke="#719856" stroke-width="3" stroke-linecap="round"><path d="m142 398-5-9m5 9 5-10m43 23-4-10m4 10 7-5m257-47-4-9m4 9 6-8m-96 77-5-8m5 8 7-5m-152-131-4-7m4 7 7-6"/></g>
+<use href="#flower" transform="translate(119 356)"/><use href="#flower" transform="translate(477 401) scale(.8)"/><use href="#flower" transform="translate(382 433) scale(.7)"/>
+<g fill="#fff9e9" opacity=".7"><path d="M119 145q-12-19 9-21 5-21 25-13 11 4 13 19 20-5 21 10 0 9-15 9h-45z"/><path d="M441 138q-10-15 7-18 8-21 24-11 10 5 9 15 22-3 21 11-1 7-16 7h-35z"/></g>
+<circle cx="408" cy="99" r="27" fill="#f0d084" opacity=".8"/>
+</svg>
