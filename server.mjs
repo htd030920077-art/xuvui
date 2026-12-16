@@ -1,3 +1,4 @@
+import { verifyFirebaseGoogleToken } from './firebase-token.mjs';
 import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
@@ -13,6 +14,7 @@ db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, display_name TEXT NOT NULL, password TEXT NOT NULL, salt TEXT NOT NULL, coins INTEGER NOT NULL DEFAULT 0 CHECK(coins>=0), eggs INTEGER NOT NULL DEFAULT 0 CHECK(eggs>=0), nests INTEGER NOT NULL DEFAULT 1, referrer INTEGER REFERENCES users(id), created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS chickens(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), last_laid INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS chickens_user ON chickens(user_id);
+CREATE TABLE IF NOT EXISTS google_accounts(firebase_uid TEXT PRIMARY KEY, user_id INTEGER NOT NULL UNIQUE REFERENCES users(id), email TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), kind TEXT NOT NULL, coins INTEGER NOT NULL, note TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS withdrawals(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), amount INTEGER NOT NULL, coins INTEGER NOT NULL, bank TEXT NOT NULL, account TEXT NOT NULL, holder TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', reference TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
@@ -41,7 +43,7 @@ function settle(id, now = Date.now()) {
 function state(id) {
   return tx(() => {
     settle(id);
-    const u = get('SELECT id,username,display_name,coins,eggs,nests,created_at FROM users WHERE id=?', id);
+    const u = get('SELECT u.id,u.username,u.display_name,u.coins,u.eggs,u.nests,u.created_at,g.email FROM users u LEFT JOIN google_accounts g ON g.user_id=u.id WHERE u.id=?', id);
     const chickens = all('SELECT id,last_laid FROM chickens WHERE user_id=?', id);
     return { user: u, chickens, ledger: all('SELECT kind,coins,note,created_at FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 30', id), withdrawals: all('SELECT id,amount,bank,account,holder,status,reference,created_at FROM withdrawals WHERE user_id=? ORDER BY id DESC LIMIT 30', id), friends: all('SELECT display_name,created_at FROM users WHERE referrer=? ORDER BY id DESC LIMIT 50', id), friendCount: get('SELECT count(*) AS n FROM users WHERE referrer=?', id).n, serverTime: Date.now(), config: { eggCoins: 2, chickenCoins: 100, nestCoins: 500, coinsPerVnd: 10, minWithdraw: MIN, withdrawStep: 2000, withdrawalsEnabled } };
   });
@@ -66,10 +68,16 @@ function checkAdmin(req) {
 }
 function textInput(v, min, max, name) { if (typeof v !== 'string' || v.trim().length < min || v.trim().length > max || /[\x00-\x1f]/.test(v)) fail(`${name} không hợp lệ.`); return v.trim(); }
 async function body(req) { let value = ''; for await (const part of req) { value += part; if (Buffer.byteLength(value) > 8192) fail('Dữ liệu quá lớn.', 413); } try { return JSON.parse(value || '{}'); } catch { fail('Dữ liệu không hợp lệ.'); } }
+function issueSession(id) {
+  const token = randomBytes(32).toString('hex');
+  run('INSERT INTO sessions VALUES(?,?,?)',hash(token),id,Date.now()+30*86400000);
+  return `xv_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`;
+}
 const staticFiles = { '/': ['index.html','text/html; charset=utf-8'], '/index.html': ['index.html','text/html; charset=utf-8'], '/farm.svg': ['public/farm.svg','image/svg+xml'], '/banks.json': ['public/banks.json','application/json; charset=utf-8'], '/style.css': ['public/style.css','text/css; charset=utf-8'], '/app.js': ['public/app.js','text/javascript; charset=utf-8'], '/admin': ['public/admin.html','text/html; charset=utf-8'], '/admin.js': ['public/admin.js','text/javascript; charset=utf-8'] };
 for (const asset of ['style.css', 'app.js', 'farm.svg', 'banks.json']) staticFiles[`/public/${asset}`] = staticFiles[`/${asset}`];
+for (const asset of ['google-auth.js', 'firebase-config.js']) staticFiles[`/public/${asset}`] = [`public/${asset}`, 'text/javascript; charset=utf-8'];
 const server = http.createServer(async (req, res) => {
-  const headers = { 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'same-origin', 'X-Frame-Options':'DENY', 'Cache-Control':'no-store', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" };
+  const headers = { 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'same-origin', 'X-Frame-Options':'DENY', 'Cache-Control':'no-store', 'Content-Security-Policy': "default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self'; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://xuvui-9175f.firebaseapp.com; frame-src https://xuvui-9175f.firebaseapp.com https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" };
   const send = (status, data, extra = {}) => { res.writeHead(status, { ...headers, 'Content-Type':'application/json; charset=utf-8', ...extra }); res.end(JSON.stringify(data)); };
   try {
     const url = new URL(req.url, 'http://localhost');
@@ -84,6 +92,26 @@ const server = http.createServer(async (req, res) => {
       if (req.headers['sec-fetch-site'] === 'cross-site') fail('Yêu cầu không hợp lệ.',403);
       if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) fail('Yêu cầu không hợp lệ.',403);
       if (!(req.headers['content-type'] || '').startsWith('application/json')) fail('Yêu cầu JSON.',415);
+    }
+    if (req.method === 'POST' && url.pathname === '/api/google') {
+      rateLimit(`auth:${req.socket.remoteAddress}`,20,15*60000);
+      const b = await body(req);
+      const identity = await verifyFirebaseGoogleToken(b.idToken, process.env.FIREBASE_PROJECT_ID || 'xuvui-9175f');
+      const id = tx(() => {
+        const existing = get('SELECT user_id FROM google_accounts WHERE firebase_uid=?',identity.uid);
+        if (existing) { run('UPDATE google_accounts SET email=? WHERE firebase_uid=?',identity.email,identity.uid); return existing.user_id; }
+        const now = Date.now(), salt = randomBytes(16).toString('hex');
+        const referrer = Number.isSafeInteger(Number(b.referrer)) ? get('SELECT id FROM users WHERE id=?',Number(b.referrer))?.id : null;
+        // Namespace cannot be registered using the legacy username form.
+        const username = `google:${hash(identity.uid)}`;
+        const r = run('INSERT INTO users(username,display_name,password,salt,referrer,created_at) VALUES(?,?,?,?,?,?)', username, identity.name || 'Nhà nông Google', randomBytes(64).toString('hex'), salt, referrer || null, now);
+        const userId = Number(r.lastInsertRowid);
+        run('INSERT INTO google_accounts(firebase_uid,user_id,email) VALUES(?,?,?)',identity.uid,userId,identity.email);
+        run('INSERT INTO chickens(user_id,last_laid) VALUES(?,?)',userId,now);
+        ledger(userId,'gift',0,'Quà chào mừng: 1 gà mái và 1 ổ đẻ',now);
+        return userId;
+      });
+      return send(200,state(id),{'Set-Cookie':issueSession(id)});
     }
     if (req.method === 'POST' && ['/api/register','/api/login'].includes(url.pathname)) {
       rateLimit(`auth:${req.socket.remoteAddress}`,20,15*60000);
@@ -110,9 +138,7 @@ const server = http.createServer(async (req, res) => {
         if (!u || !safeEqual(derived,u.password)) fail('Tên đăng nhập hoặc mật khẩu chưa đúng.',401);
         id = u.id;
       }
-      const token = randomBytes(32).toString('hex');
-      run('INSERT INTO sessions VALUES(?,?,?)',hash(token),id,Date.now()+30*86400000);
-      return send(200,state(id),{'Set-Cookie':`xv_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`});
+      return send(200,state(id),{'Set-Cookie':issueSession(id)});
     }
     if (url.pathname.startsWith('/api/admin/')) {
       checkAdmin(req);

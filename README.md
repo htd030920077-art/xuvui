@@ -14,7 +14,27 @@
 
 ## GitHub Pages
 
-Giao diện tải tài nguyên bằng đường dẫn tương đối, hỗ trợ cả tên miền riêng và đường dẫn kho `/xuvui/`. Chỉ chạy giao diện trên GitHub Pages sẽ hiện thông báo dịch vụ tài khoản/ví chưa sẵn sàng. Bản hiện tại vẫn cần backend cho game, tài khoản và tiền; chưa nối Supabase/Firebase. Không dùng lưu số dư ở trình duyệt để chi trả tiền thật.
+Giao diện tải tài nguyên bằng đường dẫn tương đối, hỗ trợ cả tên miền riêng và đường dẫn kho `/xuvui/`. Chỉ chạy giao diện trên GitHub Pages sẽ hiện thông báo dịch vụ tài khoản/ví chưa sẵn sàng. Bản hiện tại vẫn cần backend cho game, tài khoản và tiền; chưa nối backend game; Google Auth có cấu hình riêng ở mục bên dưới. Không dùng lưu số dư ở trình duyệt để chi trả tiền thật.
+
+## Đăng nhập bằng tài khoản Google
+
+Dùng Firebase Authentication của dự án sẵn có `xuvui-9175f`. Người chơi bấm **Tiếp tục với Google**, chọn tài khoản trong cửa sổ chính thức của Google; không nhập mật khẩu Google vào Xu Vui. Firebase tự tạo tài khoản ở lần đăng nhập đầu và khôi phục phiên khi tải lại trang. Người dùng có thể đăng xuất trong mục **Tôi**. Trên điện thoại, mở bằng Chrome/Safari; nếu chặn popup cần cho phép cửa sổ đăng nhập. Khi tải SDK hoặc xác thực lỗi, trang hiển thị thông báo thay vì tự coi là đăng nhập thành công.
+
+**Chủ dự án cần hoàn tất cấu hình trước khi dùng thật:**
+
+1. Vào [Firebase Console → Authentication → Sign-in method](https://console.firebase.google.com/project/xuvui-9175f/authentication/providers), bật nhà cung cấp **Google**, chọn email hỗ trợ và lưu.
+2. Trong **Authentication → Settings → Authorized domains**, thêm `htd030920077-art.github.io` và `xuvui.xyz` nếu dùng tên miền đó. Chỉ nhập hostname, không có `https://` hoặc `/xuvui/`. Thêm `localhost` riêng nếu cần thử trên máy cá nhân.
+3. Kiểm tra `public/firebase-config.js` thuộc đúng dự án của bạn. Đây là cấu hình web công khai, không phải khóa quản trị. Nếu dùng máy chủ Node, `FIREBASE_PROJECT_ID` phải khớp `projectId`.
+4. Thử đăng nhập thật trên tên miền sau khi triển khai, đăng xuất rồi đăng nhập lại cùng Google để kiểm tra tài khoản không bị tạo lặp. Không gửi mật khẩu hoặc client secret vào cuộc trò chuyện hay đưa vào mã frontend.
+
+**Hai trạng thái triển khai:**
+
+- Trên GitHub Pages khi chưa có backend: Google chỉ xác thực và hiển thị hồ sơ (tên, email, UID). Không tạo số dư, không cấp gà trong trình duyệt, không gửi lệnh rút. Bật Google trong Firebase không tự làm backend game hoạt động.
+- Khi chạy máy chủ Node: trình duyệt gửi Firebase ID token đến `/api/google`; máy chủ kiểm tra chữ ký RS256 bằng khóa công khai Google, dự án, issuer, thời hạn, nhà cung cấp `google.com` và email đã xác minh. Sau đó mới tạo/khôi phục tài khoản nông trại và cấp phiên HttpOnly. UID Firebase là định danh duy nhất; không tự gộp tài khoản theo email. Gà/ổ chào mừng chỉ cấp một lần. Link mời vẫn được ghi nhận khi tạo tài khoản nông trại mới.
+
+Tài khoản tên đăng nhập cũ vẫn dùng được trên backend Node. Không có chức năng tự liên kết tài khoản cũ với Google. Không đọc hoặc ghi Firebase Realtime Database cũ; Google Auth dùng danh sách người dùng Firebase Authentication. Máy chủ Node dùng phiên riêng 30 ngày: đăng xuất trên Xu Vui hủy phiên hiện tại; chưa hỗ trợ thu hồi hàng loạt phiên khi khóa tài khoản trong Firebase.
+
+CSP trên máy chủ cho phép SDK Firebase, API xác thực và iframe của authDomain hiện tại. Nếu đổi dự án/authDomain, cập nhật CSP tương ứng. Các bài kiểm tra tự động giả lập cửa sổ Google và dùng khóa RSA riêng của bài kiểm tra; chúng không chứng minh nhà cung cấp Google hoặc Authorized domains đã được bật trên dự án thật.
 
 ## Chạy trên máy chủ
 
