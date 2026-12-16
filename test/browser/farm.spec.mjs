@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 const token='e2e-only-admin-token-at-least-32-characters';

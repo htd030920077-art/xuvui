@@ -1,15 +1,24 @@
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 const temp=mkdtempSync(join(tmpdir(),'xuvui-test-')), path=join(temp,'test.sqlite'), token='test-admin-token-with-at-least-32-characters';
+const googleKeys=generateKeyPairSync('rsa',{modulusLength:2048});
+writeFileSync(join(temp,'keys.json'),JSON.stringify({keys:[{...googleKeys.publicKey.export({format:'jwk'}),kid:'integration-key',alg:'RS256'}]}));
+function googleToken(uid='integration-google-uid') {
+  const now=Math.floor(Date.now()/1000);
+  const claims={sub:uid,aud:'xuvui-9175f',iss:'https://securetoken.google.com/xuvui-9175f',iat:now-10,exp:now+3600,auth_time:now-10,email:'google@example.test',email_verified:true,name:'Nhà Nông Google',firebase:{sign_in_provider:'google.com'}};
+  const parts=[{alg:'RS256',kid:'integration-key'},claims].map(v=>Buffer.from(JSON.stringify(v)).toString('base64url')).join('.');
+  return `${parts}.${sign('RSA-SHA256',Buffer.from(parts),googleKeys.privateKey).toString('base64url')}`;
+}
 let server,base,db;
 async function start(enabled='1') {
-  server=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'0',DATABASE_PATH:path,ADMIN_TOKEN:token,WITHDRAWALS_ENABLED:enabled,MIN_WITHDRAW_VND:'2000'},stdio:['ignore','pipe','pipe']});
+  server=spawn(process.execPath,['--import','./test/mock-firebase-keys.mjs','server.mjs'],{env:{...process.env,PORT:'0',FIREBASE_PROJECT_ID:'xuvui-9175f',XV_TEST_KEYS:join(temp,'keys.json'),DATABASE_PATH:path,ADMIN_TOKEN:token,WITHDRAWALS_ENABLED:enabled,MIN_WITHDRAW_VND:'2000'},stdio:['ignore','pipe','pipe']});
   await new Promise((resolve,reject)=>{let output='';const timeout=setTimeout(()=>reject(new Error('Server timed out')),10000);server.stdout.on('data',d=>{output+=d;const match=output.match(/port (\d+)/);if(match){base=`http://127.0.0.1:${match[1]}`;clearTimeout(timeout);resolve();}});server.on('exit',code=>{clearTimeout(timeout);reject(new Error(`Server exited ${code}`));});});
 }
 async function stop(){if(!server || server.exitCode!==null)return;await new Promise(resolve=>{server.once('exit',resolve);server.kill();});}
@@ -19,6 +28,15 @@ test('server-authoritative farm, accounts, shop and withdrawals',async t=>{
   try {
     await start();db=new DatabaseSync(path);
     assert.equal((await req('/api/state')).status,401);
+    await t.test('verified Google account, one welcome gift and no client-supplied identity',async()=>{
+      assert.equal((await req('/api/google',{idToken:'forged',uid:'victim',email:'victim@example.test'})).status,401);
+      const first=await req('/api/google',{idToken:googleToken(),uid:'not-the-signed-uid',coins:999999});
+      assert.equal(first.status,200);assert.equal(first.body.user.email,'google@example.test');assert.equal(first.body.user.coins,0);assert.equal(first.body.chickens.length,1);
+      const second=await req('/api/google',{idToken:googleToken()});assert.equal(second.status,200);assert.equal(second.body.user.id,first.body.user.id);assert.equal(second.body.chickens.length,1);assert.equal(second.body.ledger.filter(l=>l.kind==='gift').length,1);
+      assert.equal((await req('/api/state',undefined,second.cookie)).status,200);
+      await req('/api/logout',{},second.cookie);assert.equal((await req('/api/state',undefined,second.cookie)).status,401);
+    });
+
     const registered=await req('/api/register',{username:'farmer',name:'Nhà Nông',password:'farm-password'});
     assert.equal(registered.status,200);const cookie=registered.cookie,id=registered.body.user.id;
     assert.equal(registered.body.user.coins,0);assert.equal(registered.body.user.nests,1);assert.equal(registered.body.chickens.length,1);
