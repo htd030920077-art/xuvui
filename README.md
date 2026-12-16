@@ -1,79 +1,88 @@
-# Xu Vui — Nông trại nuôi gà
+# Xu Vui — Nông trại gà trên GitHub Pages
 
-Ứng dụng tiếng Việt gồm **Trang chủ · Bạn bè · Ví tiền · Tôi**, có game nông trại, shop và trang quản trị yêu cầu rút tiền. Giao diện dùng được trên điện thoại và máy tính.
+Giao diện tiếng Việt: **Trang chủ · Bạn bè · Ví tiền · Tôi**. Người chơi đăng nhập Google, chăm nông trại 2D có gà chuyển động và trứng xuất hiện trong từng ổ.
 
 ## Luật chơi
 
-- Tài khoản mới nhận đúng 1 gà mái và 1 ổ đẻ, không cần nạp tiền.
-- Mỗi gà đẻ 5 trứng sau mỗi giờ đầy đủ tính từ thời điểm nhận/mua. Trứng tích lũy khi ngoại tuyến. Thu hoạch: 2 xu/trứng.
-- Gà mái: 100 xu. Ổ đẻ: 500 xu. Quy ước: mỗi ổ chứa 1 gà, tối đa 100 ổ.
-- **100 xu = 10 VNĐ** (10 xu = 1 VNĐ).
-- Rút qua ngân hàng từ **2.000 VNĐ**, chỉ nhận **bội số 2.000 VNĐ**. Ví dụ: 2.000 VNĐ cần 20.000 xu; 4.000 VNĐ cần 40.000 xu.
-- Danh sách 70 ngân hàng/ngân hàng số/chi nhánh tại Việt Nam lấy từ danh mục VietQR (`https://api.vietqr.io/v2/banks`), lưu trong `public/banks.json`; đã loại các ví điện tử và công ty tài chính. Danh mục cần được cập nhật khi ngân hàng thay đổi thông tin. Danh mục không có nghĩa đã tích hợp API chuyển khoản với từng ngân hàng.
-- Bạn bè: liên kết mời ghi nhận tài khoản đăng ký mới; không tự cộng thưởng giới thiệu.
+- Tài khoản mới được tặng đúng 1 gà cấp 0, 1 ổ đẻ và 1 chỗ đặt ổ. Không cần nạp tiền.
+- Mỗi gà có chu kỳ **60 phút** riêng kể từ lúc nhận/mua. Trứng vẫn tích lũy khi rời trang; mỗi trứng thu hoạch được **2 xu**.
+- Gà mới: **100 xu**. Ổ mới: **500 xu**. Mỗi ổ chứa 1 gà.
+- Phải **mở rộng → mua ổ → mua gà**. Mỗi lần mở rộng thêm 1 chỗ đặt ổ, tối đa 100 chỗ. Giá đầu **1.000 xu**, lần sau ×2,5 và làm tròn lên tới xu nguyên: 1.000 → 2.500 → 6.250 → 15.625 → 39.063 → 97.658… Giá tiếp theo luôn tính từ giá đã làm tròn của lần trước.
+- Chọn từng gà trong shop để nâng cấp. Cấp mặc định 0, tối đa cấp 5:
 
-## GitHub Pages
+| Cấp | Trứng / 60 phút | Giá nâng từ cấp trước |
+|---|---:|---:|
+| 0 | 3 | Gà mới 100 xu / gà chào mừng miễn phí |
+| 1 | 6 | 3.000 xu |
+| 2 | 12 | 9.000 xu |
+| 3 | 24 | 27.000 xu |
+| 4 | 48 | 81.000 xu |
+| 5 | 96 | 405.000 xu |
 
-Giao diện tải tài nguyên bằng đường dẫn tương đối, hỗ trợ cả tên miền riêng và đường dẫn kho `/xuvui/`. Chỉ chạy giao diện trên GitHub Pages sẽ hiện thông báo dịch vụ tài khoản/ví chưa sẵn sàng. Bản hiện tại vẫn cần backend cho game, tài khoản và tiền; chưa nối backend game; Google Auth có cấu hình riêng ở mục bên dưới. Không dùng lưu số dư ở trình duyệt để chi trả tiền thật.
+Giá lần cuối 405.000 xu dùng đúng bảng giá được yêu cầu (khác quy luật ×3 trước đó). Khi nâng, các chu kỳ đã đủ 60 phút được tính theo cấp cũ và giữ lại trứng. Phần thời gian của chu kỳ đang chạy được giữ nguyên; năng suất mới áp dụng cho lần đẻ tiếp theo. Nâng cấp không tự đổi trứng thành xu.
 
-## Đăng nhập bằng tài khoản Google
+100 xu = 10 VNĐ (10 xu = 1 VNĐ). Rút ngân hàng từ **2.000 VNĐ**, theo **bội số 2.000 VNĐ**. Mỗi 2.000 VNĐ cần 20.000 xu. Rút tiền là yêu cầu duyệt và chuyển khoản thủ công; không tích hợp tự chuyển khoản.
 
-Dùng Firebase Authentication của dự án sẵn có `xuvui-9175f`. Người chơi bấm **Tiếp tục với Google**, chọn tài khoản trong cửa sổ chính thức của Google; không nhập mật khẩu Google vào Xu Vui. Firebase tự tạo tài khoản ở lần đăng nhập đầu và khôi phục phiên khi tải lại trang. Người dùng có thể đăng xuất trong mục **Tôi**. Trên điện thoại, mở bằng Chrome/Safari; nếu chặn popup cần cho phép cửa sổ đăng nhập. Khi tải SDK hoặc xác thực lỗi, trang hiển thị thông báo thay vì tự coi là đăng nhập thành công.
+## Bật game thật trên GitHub Pages bằng Firestore
 
-**Chủ dự án cần hoàn tất cấu hình trước khi dùng thật:**
+Không cần VPS hoặc máy chủ Node cho phương án này. Giao diện gọi **Firebase Authentication + Cloud Firestore** trong dự án `xuvui-9175f`. Việc cho phép thu trứng, mua, nâng cấp, mở rộng và rút được kiểm tra bằng `firestore.rules` trên máy chủ Firebase. Chỉ sửa JavaScript hoặc đồng hồ thiết bị không thể tự cộng số dư hợp lệ.
 
-1. Vào [Firebase Console → Authentication → Sign-in method](https://console.firebase.google.com/project/xuvui-9175f/authentication/providers), bật nhà cung cấp **Google**, chọn email hỗ trợ và lưu.
-2. Trong **Authentication → Settings → Authorized domains**, thêm `htd030920077-art.github.io` và `xuvui.xyz` nếu dùng tên miền đó. Chỉ nhập hostname, không có `https://` hoặc `/xuvui/`. Thêm `localhost` riêng nếu cần thử trên máy cá nhân.
-3. Kiểm tra `public/firebase-config.js` thuộc đúng dự án của bạn. Đây là cấu hình web công khai, không phải khóa quản trị. Nếu dùng máy chủ Node, `FIREBASE_PROJECT_ID` phải khớp `projectId`.
-4. Thử đăng nhập thật trên tên miền sau khi triển khai, đăng xuất rồi đăng nhập lại cùng Google để kiểm tra tài khoản không bị tạo lặp. Không gửi mật khẩu hoặc client secret vào cuộc trò chuyện hay đưa vào mã frontend.
+**Chủ dự án phải hoàn tất hai bước bên ngoài kho mã:**
 
-**Hai trạng thái triển khai:**
+1. Trong [Firebase Console → Firestore Database](https://console.firebase.google.com/project/xuvui-9175f/firestore), tạo cơ sở dữ liệu **Cloud Firestore**, database ID `(default)`, Standard edition / Production mode. Firestore là dịch vụ riêng, không phải Realtime Database cũ. Chọn vị trí phù hợp trước khi tạo.
+2. Mở tab **Rules**, dán toàn bộ nội dung [firestore.rules](firestore.rules) rồi **Publish**. Có thể dùng [trang hướng dẫn và nút sao chép](public/setup-firestore.html) sau khi cập nhật website. Nếu dự án đã có dữ liệu Firestore khác, cần đối chiếu và hợp nhất quy tắc trước; không để quy tắc `allow write: if true` bao trùm các collection game vì nó sẽ vô hiệu hóa kiểm tra bảo vệ game.
 
-- Trên GitHub Pages khi chưa có backend: Google chỉ xác thực và hiển thị hồ sơ (tên, email, UID). Không tạo số dư, không cấp gà trong trình duyệt, không gửi lệnh rút. Bật Google trong Firebase không tự làm backend game hoạt động.
-- Khi chạy máy chủ Node: trình duyệt gửi Firebase ID token đến `/api/google`; máy chủ kiểm tra chữ ký RS256 bằng khóa công khai Google, dự án, issuer, thời hạn, nhà cung cấp `google.com` và email đã xác minh. Sau đó mới tạo/khôi phục tài khoản nông trại và cấp phiên HttpOnly. UID Firebase là định danh duy nhất; không tự gộp tài khoản theo email. Gà/ổ chào mừng chỉ cấp một lần. Link mời vẫn được ghi nhận khi tạo tài khoản nông trại mới.
+Sau khi hợp nhất bản sửa vào `main` và Pages triển khai xong, mở website, đăng nhập Google và nhấn **Vào nông trại** hoặc **Kết nối lại**. Lần kết nối đầu tạo nông trại miễn phí. Khi Firestore chưa được tạo hoặc chưa đăng quy tắc, website chỉ cho xem trước cảnh 2D; các thao tác thay đổi xu bị khóa và không có số dư giả lưu trong trình duyệt.
 
-Tài khoản tên đăng nhập cũ vẫn dùng được trên backend Node. Không có chức năng tự liên kết tài khoản cũ với Google. Không đọc hoặc ghi Firebase Realtime Database cũ; Google Auth dùng danh sách người dùng Firebase Authentication. Máy chủ Node dùng phiên riêng 30 ngày: đăng xuất trên Xu Vui hủy phiên hiện tại; chưa hỗ trợ thu hồi hàng loạt phiên khi khóa tài khoản trong Firebase.
+Firestore có hạn mức cho gói Spark; lượng đọc/ghi thực tế phụ thuộc số người chơi và hoạt động. Phiên Pages không thăm dò dữ liệu mỗi 30 giây: đồng hồ và trứng hiển thị tính từ dữ liệu đã đọc, còn giao dịch luôn được Firestore kiểm tra theo giờ máy chủ. Thu nhiều gà tạo giao dịch riêng cho từng gà; nếu mất mạng giữa chừng, các gà đã thu vẫn được ghi nhận, phần còn lại có thể thu sau. Nút kết nối lại cần mạng.
 
-CSP trên máy chủ cho phép SDK Firebase, API xác thực và iframe của authDomain hiện tại. Nếu đổi dự án/authDomain, cập nhật CSP tương ứng. Các bài kiểm tra tự động giả lập cửa sổ Google và dùng khóa RSA riêng của bài kiểm tra; chúng không chứng minh nhà cung cấp Google hoặc Authorized domains đã được bật trên dự án thật.
+Các collection game mới: `chickenFarms/{uid}`, `chickenFarms/{uid}/events`, `chickenFriends/{referrer}/users`, `chickenWithdrawals`, `chickenFarmSettings/config`. Không đọc/ghi Realtime Database cũ. Không tự chuyển mật khẩu, số dư, gà hoặc nhiệm vụ từ hệ thống cũ hay SQLite sang Firestore. Không trộn số dư của hai backend.
 
-## Chạy trên máy chủ
+## Google Authentication
 
-Cần **Node.js 24+**, không cần cài thư viện runtime.
+[Firebase Authentication → Sign-in method](https://console.firebase.google.com/project/xuvui-9175f/authentication/providers): bật **Google**, chọn email hỗ trợ và lưu. Trong **Authentication → Settings → Authorized domains**, thêm `htd030920077-art.github.io`; thêm tên miền riêng nếu đang dùng. Chỉ nhập hostname. `localhost` cần thêm riêng nếu thử Google trên máy cá nhân.
+
+Cấu hình web công khai nằm ở `public/firebase-config.js`. Không đưa client secret, khóa quản trị hoặc service-account private key vào frontend. Người chơi chọn tài khoản trong cửa sổ Google; không nhập mật khẩu Google vào Xu Vui. Firebase khôi phục phiên khi tải lại; đăng xuất tại **Tôi**. Trên điện thoại nên mở bằng Chrome/Safari và cho phép popup đăng nhập nếu bị chặn.
+
+## Mở rút tiền và quản trị Firestore
+
+Mặc định rút tiền **đóng** cho tới khi chủ trang đã bố trí nguồn chi trả và người duyệt.
+
+1. Lấy **UID** của tài khoản Google quản trị tại Firebase Authentication → Users (hoặc mã nhà nông trên trang **Tôi** khi dùng Firestore).
+2. Trong Firestore → Data, tạo collection `chickenFarmSettings`, document ID `config` với `adminUid` (kiểu string, đúng UID trên) và `withdrawalsEnabled` (kiểu boolean, ban đầu `false`). Chỉ Firebase Console / Admin SDK có quyền ghi cấu hình này; trình duyệt người chơi không thể tự cấp quyền quản trị.
+3. Khi đã sẵn sàng chi trả, đổi `withdrawalsEnabled` thành `true` trong Console. Người chơi tải lại website để nhận trạng thái mới.
+4. Mở [trang duyệt Firebase](public/admin-firebase.html), đăng nhập đúng Google quản trị. Trang liệt kê 200 lệnh gần nhất. Chuyển khoản thực tế qua ngân hàng bên ngoài ứng dụng, kiểm tra kết quả rồi nhập mã giao dịch và bấm **Đã chuyển tiền**. Nếu từ chối, nhập lý do rồi bấm **Từ chối & hoàn xu**.
+
+Gửi lệnh tạm giữ xu và tạo trạng thái `pending`. Mỗi tài khoản chỉ có một lệnh chờ. Các thao tác xác nhận/hoàn xu được ghi cùng giao dịch Firestore và lịch sử; lệnh không thể xử lý lần hai. Không sửa tay trạng thái lệnh bằng Console, vì Console bỏ qua rules và không tự hoàn xu.
+
+Danh mục 70 ngân hàng/ngân hàng số/chi nhánh tại Việt Nam lưu trong `public/banks.json`, lấy từ danh mục VietQR `https://api.vietqr.io/v2/banks`, đã loại ví điện tử/công ty tài chính. Cần cập nhật danh mục và danh sách mã trong rules nếu ngân hàng thay đổi. Danh mục không đồng nghĩa đã tích hợp chuyển khoản với từng ngân hàng. Liên kết giới thiệu ghi nhận bạn bè; không trả thưởng giới thiệu.
+
+## Backend Node tùy chọn
+
+Vẫn hỗ trợ **Node.js 24+ + SQLite** khi triển khai riêng. Khi API cùng nguồn hoạt động, frontend dùng backend Node; trên Pages khi API không có, đăng nhập Google nối Firestore. Hai backend dùng cùng bảng giá/luật hiển thị nhưng lưu dữ liệu riêng. SQLite mới tự thêm cấp gà/chỗ mở rộng và giữ số dư, trứng đã tích lũy cùng số ổ trước đó; mỗi gà cũ bắt đầu cấp 0.
 
 ```sh
 cp .env.example .env
 node --env-file=.env server.mjs
 ```
 
-Hoặc `npm start` để dùng các biến môi trường hệ thống. Mặc định chạy trên `0.0.0.0:3000`.
+Hoặc `npm start` để dùng biến môi trường hệ thống. Mặc định `0.0.0.0:3000`. Cần ổ đĩa bền vững cho `DATABASE_PATH`, HTTPS và `COOKIE_SECURE=1` khi triển khai. Không phục vụ cả thư mục kho mã bằng máy chủ tĩnh. Sao lưu SQLite bằng backup API / `.backup`, không chỉ sao chép DB đang chạy WAL.
 
-**Không thể triển khai đầy đủ bằng GitHub Pages.** Game và ví cần máy chủ Node chạy liên tục, HTTPS và ổ đĩa bền vững cho SQLite (`DATABASE_PATH`). Không đặt DB trong thư mục công khai. Sao lưu SQLite bằng backup API / lệnh `.backup` trong SQLite; không chỉ sao chép tệp DB đang chạy ở chế độ WAL. Một tiến trình Node phục vụ cùng một cơ sở dữ liệu. Đặt `COOKIE_SECURE=1` khi triển khai HTTPS. Chỉ mở các đường dẫn công khai được máy chủ cho phép, không phục vụ cả thư mục kho mã bằng máy chủ tĩnh.
+Node kiểm tra Firebase ID token Google (chữ ký RS256, project, issuer, thời hạn, provider, email xác minh), ánh xạ theo UID và cấp cookie HttpOnly 30 ngày. Mật khẩu tài khoản tên đăng nhập cũ dùng scrypt. Không tự liên kết tài khoản theo email và chưa thu hồi toàn bộ phiên Node khi khóa tài khoản bên Firebase.
 
-## Rút tiền thật và quản trị
+Với Node, mở rút bằng `ADMIN_TOKEN` ngẫu nhiên ít nhất 32 ký tự + `WITHDRAWALS_ENABLED=1`; `MIN_WITHDRAW_VND=2000`. Vào `/admin` bằng khóa đó để duyệt lệnh SQLite. Trang `/public/admin-firebase.html` chỉ quản lý Firestore.
 
-Mặc định **cổng rút chưa mở**. Để mở sau khi chủ trang đã bố trí nguồn tiền, người duyệt và chuyển khoản:
-
-1. Tạo khóa quản trị ngẫu nhiên: `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
-2. Đặt `ADMIN_TOKEN` trên máy chủ, tối thiểu 32 ký tự, `WITHDRAWALS_ENABLED=1`, `MIN_WITHDRAW_VND=2000`, `COOKIE_SECURE=1` (HTTPS). Khởi động lại máy chủ. Mức tối thiểu phải là bội số 2.000.
-3. Vào `/admin`, nhập khóa để tải danh sách lệnh. Khóa không lưu vào trình duyệt; tải lại trang để xóa phiên quản trị.
-4. Chuyển khoản thực tế qua ngân hàng bên ngoài ứng dụng, kiểm tra kết quả, rồi nhập mã giao dịch và bấm **Đã chuyển tiền**. Nếu từ chối, nhập lý do và bấm **Từ chối & hoàn xu**.
-
-Gửi lệnh chỉ tạm giữ xu và tạo trạng thái `pending`, **không tự chuyển khoản**. Mỗi tài khoản chỉ được có một lệnh chờ. Từ chối hoàn xu đúng một lần; xác nhận đã trả không trừ xu lần nữa. Chỉ quản trị có thể xử lý lệnh. Không có phí nạp/mở khóa rút.
-
-## Dữ liệu và giới hạn
-
-Số dư, thời gian đẻ, giá mua và quy tắc rút được kiểm tra trên máy chủ, lưu bằng giao dịch SQLite. Mật khẩu được băm bằng scrypt và salt; phiên đăng nhập 30 ngày dùng cookie HttpOnly/SameSite, token phiên chỉ lưu dạng băm. API có giới hạn tần suất và chặn yêu cầu ghi khác nguồn.
-
-Đây là hệ thống tài khoản mới, **không tự chuyển dữ liệu Firebase cũ** (người dùng, mật khẩu, số dư, nhiệm vụ). Không có thao tác đọc/ghi/xóa Firebase cũ. Cần một kế hoạch đối soát và chuyển dữ liệu riêng trước khi thay trang đang có người sử dụng. Không dùng mật khẩu bản cũ làm mật khẩu tài khoản mới. Chưa có quên mật khẩu, xác minh danh tính/ngân hàng, chống nhiều tài khoản hoặc cổng chuyển tiền tự động. Chủ trang cần bố trí các phần vận hành này trước khi mở thưởng cho công chúng.
-
-Trang admin cũ đã bỏ khỏi bản mới vì chứa cấu hình bot trong mã phía trình duyệt. Token đã xuất hiện trong lịch sử Git cần được chủ trang thu hồi/thay mới ở nhà cung cấp; không sử dụng lại. Máy chủ mới không phục vụ các tệp lịch sử, khóa hoặc DB.
+Token bot từng xuất hiện trong mã/lịch sử cũ cần được chủ trang thu hồi ở nhà cung cấp. Bản mới không dùng token đó.
 
 ## Kiểm tra
 
 ```sh
-npm test
 npm ci
+npm test
+npm run test:firestore
 npm run test:e2e
 ```
 
-Kiểm tra API dùng DB tạm riêng: tặng gà, thời gian đẻ, thu hoạch/mua, chống xử lý lặp, quy đổi xu, ngân hàng hợp lệ, mức rút/bội số, duyệt/hoàn xu, phiên đăng nhập và lưu dữ liệu sau khởi động lại. Kiểm tra trình duyệt dùng Chromium (`CHROMIUM_PATH` nếu cần), chạy cả máy tính và điện thoại; DB tạm được xóa sau khi chạy.
+`test:firestore` cần Java 21 và dùng project giả lập **demo-xuvui**, cổng 8787; không ghi dự án Firebase thật. Kiểm tra luật chống giả số dư/giờ đẻ, mua khi chưa mở rộng, cấp sai/giá sai, truy cập người khác, tự cấp quản trị, rút sai mức/ngân hàng, xử lý/hoàn xu lặp và dữ liệu khi đăng nhập lại.
+
+API Node kiểm tra di chuyển schema cũ, trứng offline, nâng từng gà, giá cấp 5 và chu kỳ mới, mua/mở rộng, rút và phiên Google. Playwright dùng Chromium (`CHROMIUM_PATH` nếu cần), thử desktop/mobile, ảnh trứng trong ổ, hoạt ảnh, shop và Pages ở `/` lẫn `/xuvui/`. Google được mô phỏng trong kiểm thử tự động; cần kiểm tra OAuth và việc tạo/publish Firestore trên dự án thật sau triển khai.

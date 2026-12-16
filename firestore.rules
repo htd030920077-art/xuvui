@@ -1,0 +1,155 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function google() { return request.auth != null && request.auth.token.email_verified == true && request.auth.token.firebase.sign_in_provider == 'google.com'; }
+    function settingsPath() { return /databases/$(database)/documents/chickenFarmSettings/config; }
+    function admin() { return google() && exists(settingsPath()) && get(settingsPath()).data.adminUid == request.auth.uid; }
+    function playerPath(uid) { return /databases/$(database)/documents/chickenFarms/$(uid); }
+    function withdrawalPath(id) { return /databases/$(database)/documents/chickenWithdrawals/$(id); }
+    function keys(m, names) { return m.keys().hasAll(names) && m.keys().hasOnly(names); }
+    function hen(h) {
+      return h is map && keys(h,['level','eggsPerBatch','storedEggs','lastLaid'])
+        && h.level is int && h.level >= 0 && h.level <= 5
+        && h.eggsPerBatch == 3 * math.pow(2,h.level)
+        && h.storedEggs is int && h.storedEggs >= 0 && h.storedEggs <= 9007199254740991
+        && h.lastLaid is timestamp && h.lastLaid <= request.time;
+    }
+    function price(level) { return level == 0 ? 3000 : level == 1 ? 9000 : level == 2 ? 27000 : level == 3 ? 81000 : 405000; }
+    function common(d,uid) {
+      return keys(d,['schema','coins','nests','capacity','nextExpansionCost','nextHenId','hens','activeWithdrawal','referrer','createdAt','updatedAt','lastAction'])
+        && d.schema == 1 && d.coins is int && d.coins >= 0 && d.coins <= 9007199254740991
+        && d.nests is int && d.nests >= 1 && d.nests <= d.capacity
+        && d.capacity is int && d.capacity >= 1 && d.capacity <= 100
+        && d.nextExpansionCost is int && d.nextExpansionCost >= 1000 && d.nextExpansionCost <= 9007199254740991
+        && d.nextHenId is int && d.nextHenId >= 1 && d.hens is map && d.nextHenId == d.hens.size() && d.hens.size() <= d.nests
+        && d.activeWithdrawal is string && d.activeWithdrawal.size() <= 128
+        && d.referrer is string && d.referrer.size() <= 128 && d.referrer != uid && (d.referrer == '' || d.referrer.matches('^[A-Za-z0-9_-]{1,128}$'))
+        && d.createdAt is timestamp && d.updatedAt == request.time
+        && keys(d.lastAction,['kind','henId','cycles','eventId','withdrawalId'])
+        && d.lastAction.kind is string && d.lastAction.henId is string && d.lastAction.henId.size() <= 5
+        && d.lastAction.cycles is int && d.lastAction.cycles >= 0 && d.lastAction.cycles <= 2000000
+        && d.lastAction.eventId is string && d.lastAction.eventId.matches('^[A-Za-z0-9]{20}$')
+        && d.lastAction.withdrawalId is string && d.lastAction.withdrawalId.size() <= 128
+        && getAfter(/databases/$(database)/documents/chickenFarms/$(uid)/events/$(d.lastAction.eventId)).data.createdAt == request.time;
+    }
+    function initial(d,uid) {
+      return common(d,uid) && d.coins == 0 && d.nests == 1 && d.capacity == 1 && d.nextExpansionCost == 1000
+        && d.nextHenId == 1 && d.hens.keys().hasOnly(['0']) && hen(d.hens['0'])
+        && d.hens['0'].level == 0 && d.hens['0'].storedEggs == 0 && d.hens['0'].lastLaid == request.time
+        && d.createdAt == request.time && d.activeWithdrawal == ''
+        && d.lastAction.kind == 'welcome' && d.lastAction.henId == '0' && d.lastAction.cycles == 0 && d.lastAction.withdrawalId == ''
+        && (d.referrer == '' || exists(playerPath(d.referrer)));
+    }
+    function changedOnly(n,p,fields) { return n.diff(p).affectedKeys().hasOnly(fields); }
+    function settleAllowed(n,p,a,upgrade) {
+      return a.henId in p.hens && a.henId in n.hens && hen(n.hens[a.henId])
+        && n.hens.diff(p.hens).affectedKeys().hasOnly([a.henId]) && n.hens.size() == p.hens.size()
+        && n.hens[a.henId].lastLaid == p.hens[a.henId].lastLaid + duration.value(a.cycles,'h')
+        && (!upgrade || n.hens[a.henId].lastLaid + duration.value(1,'h') > request.time);
+    }
+    function collect(n,p,a) {
+      let old = p.hens[a.henId];
+      let fresh = n.hens[a.henId];
+      let eggs = old.storedEggs + a.cycles * old.eggsPerBatch;
+      return changedOnly(n,p,['hens','coins','updatedAt','lastAction']) && settleAllowed(n,p,a,false)
+        && eggs > 0 && fresh.level == old.level && fresh.storedEggs == 0 && n.coins == p.coins + eggs*2;
+    }
+    function upgrade(n,p,a) {
+      let old = p.hens[a.henId];
+      let fresh = n.hens[a.henId];
+      return changedOnly(n,p,['hens','coins','updatedAt','lastAction']) && settleAllowed(n,p,a,true)
+        && old.level < 5 && fresh.level == old.level+1
+        && fresh.storedEggs == old.storedEggs + a.cycles*old.eggsPerBatch
+        && n.coins == p.coins-price(old.level);
+    }
+    function buyChicken(n,p,a) {
+      return changedOnly(n,p,['hens','coins','nextHenId','updatedAt','lastAction'])
+        && p.hens.size() < p.nests && a.henId == string(p.nextHenId) && !(a.henId in p.hens)
+        && n.hens.diff(p.hens).affectedKeys().hasOnly([a.henId]) && n.hens.size() == p.hens.size()+1
+        && n.nextHenId == p.nextHenId+1 && hen(n.hens[a.henId])
+        && n.hens[a.henId].level == 0 && n.hens[a.henId].storedEggs == 0 && n.hens[a.henId].lastLaid == request.time
+        && n.coins == p.coins-100;
+    }
+    function buyNest(n,p) { return changedOnly(n,p,['nests','coins','updatedAt','lastAction']) && p.nests < p.capacity && n.nests == p.nests+1 && n.coins == p.coins-500; }
+    function expand(n,p) { return changedOnly(n,p,['capacity','nextExpansionCost','coins','updatedAt','lastAction']) && n.capacity == p.capacity+1 && n.nextExpansionCost == math.ceil(p.nextExpansionCost*2.5) && n.coins == p.coins-p.nextExpansionCost; }
+    function withdraw(n,p,a,uid) {
+      let w = getAfter(withdrawalPath(a.withdrawalId)).data;
+      return changedOnly(n,p,['coins','activeWithdrawal','updatedAt','lastAction'])
+        && exists(settingsPath()) && get(settingsPath()).data.withdrawalsEnabled == true
+        && p.activeWithdrawal == '' && n.activeWithdrawal == a.withdrawalId && a.withdrawalId.matches('^[A-Za-z0-9]{20}$')
+        && w.userId == uid && w.status == 'pending' && w.createdAt == request.time && n.coins == p.coins-w.coins;
+    }
+    function userUpdate(n,p,uid) {
+      let a = n.lastAction;
+      return common(n,uid) && (
+        (a.kind == 'collect' && collect(n,p,a)) || (a.kind == 'upgrade' && upgrade(n,p,a))
+        || (a.kind == 'buy-chicken' && a.cycles == 0 && buyChicken(n,p,a))
+        || (a.kind == 'buy-nest' && a.cycles == 0 && buyNest(n,p))
+        || (a.kind == 'expand' && a.cycles == 0 && expand(n,p))
+        || (a.kind == 'withdraw' && a.cycles == 0 && withdraw(n,p,a,uid))
+      );
+    }
+    function review(n,p,uid) {
+      let a = n.lastAction;
+      let old = get(withdrawalPath(a.withdrawalId)).data;
+      let fresh = getAfter(withdrawalPath(a.withdrawalId)).data;
+      return common(n,uid) && changedOnly(n,p,['coins','activeWithdrawal','updatedAt','lastAction'])
+        && a.cycles == 0 && a.withdrawalId == p.activeWithdrawal && p.activeWithdrawal != '' && n.activeWithdrawal == ''
+        && old.userId == uid && old.status == 'pending' && fresh.updatedAt == request.time
+        && ((a.kind == 'refund' && fresh.status == 'rejected' && n.coins == p.coins+old.coins)
+          || (a.kind == 'paid' && fresh.status == 'paid' && n.coins == p.coins));
+    }
+    match /chickenFarms/{uid} {
+      allow read: if google() && (request.auth.uid == uid || admin());
+      allow create: if google() && request.auth.uid == uid && initial(request.resource.data,uid);
+      allow update: if google() && (request.resource.data.lastAction.kind in ['paid','refund'] ? (admin() && review(request.resource.data,resource.data,uid)) : (request.auth.uid == uid && userUpdate(request.resource.data,resource.data,uid)));
+      allow delete: if false;
+      match /events/{id} {
+        allow read: if google() && (request.auth.uid == uid || admin());
+        allow create: if google() && (request.auth.uid == uid || admin())
+          && keys(request.resource.data,['kind','coins','note','createdAt'])
+          && request.resource.data.createdAt == request.time && request.resource.data.note is string && request.resource.data.note.size() <= 180
+          && request.resource.data.coins is int
+          && getAfter(playerPath(uid)).data.updatedAt == request.time
+          && getAfter(playerPath(uid)).data.lastAction.eventId == id
+          && getAfter(playerPath(uid)).data.lastAction.kind == request.resource.data.kind
+          && request.resource.data.coins == getAfter(playerPath(uid)).data.coins-(exists(playerPath(uid)) ? get(playerPath(uid)).data.coins : 0);
+        allow update,delete: if false;
+      }
+    }
+    match /chickenFarmSettings/config { allow read: if google(); allow write: if false; }
+    match /chickenFriends/{referrer}/users/{uid} {
+      allow read: if google() && request.auth.uid == referrer;
+      allow create: if google() && request.auth.uid == uid
+        && keys(request.resource.data,['displayName','createdAt']) && request.resource.data.createdAt == request.time
+        && request.resource.data.displayName is string && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 80
+        && getAfter(playerPath(uid)).data.referrer == referrer && getAfter(playerPath(uid)).data.createdAt == request.time;
+      allow update,delete: if false;
+    }
+    function bank(code) { return code in ["ABB", "ACB", "VBA", "BAB", "BVB", "BIDC", "BIDV", "BNP HCM", "BNP HN", "BOCHK", "BSP", "CAKE", "CBB", "CIMB", "CITIBANK", "COOPBANK", "CUBHCM", "DBS", "ESUN", "EIB", "GPB", "HDB", "HLBVN", "HSBC", "IBK - HCM", "IBK - HN", "ICBC", "IVB", "KBank", "KEBHANAHCM", "KEBHANAHN", "KLB", "KBHCM", "KBHN", "LPB", "MB", "MBV", "MSB", "NAB", "NCB", "NHB HN", "OCB", "PGB", "PBVN", "PVCB", "PVDB", "STB", "SGICB", "SCB", "SEAB", "SHB", "SHBVN", "SCVN", "TCB", "TIMO", "TNEX", "TPB", "Ubank", "UOB", "VBSP", "VIB", "VAB", "VIETBANK", "VCCB", "VCB", "ICB", "Vikki", "VPB", "VRB", "WVN"]; }
+    function validWithdrawal(w) {
+      return keys(w,['userId','amount','coins','bank','account','holder','status','reference','createdAt','updatedAt'])
+        && w.amount is int && w.amount >= 2000 && w.amount <= 100000000 && w.amount % 2000 == 0 && w.coins == w.amount*10
+        && bank(w.bank) && w.account is string && w.account.matches('^[0-9]{6,30}$')
+        && w.holder is string && w.holder.size() >= 2 && w.holder.size() <= 60
+        && w.status == 'pending' && w.reference == '' && w.createdAt == request.time && w.updatedAt == request.time;
+    }
+    match /chickenWithdrawals/{id} {
+      allow read: if google() && (resource.data.userId == request.auth.uid || admin());
+      allow create: if google() && request.resource.data.userId == request.auth.uid && validWithdrawal(request.resource.data)
+        && getAfter(playerPath(request.auth.uid)).data.activeWithdrawal == id
+        && getAfter(playerPath(request.auth.uid)).data.lastAction.kind == 'withdraw'
+        && getAfter(playerPath(request.auth.uid)).data.coins == get(playerPath(request.auth.uid)).data.coins-request.resource.data.coins;
+      allow update: if admin() && resource.data.status == 'pending'
+        && changedOnly(request.resource.data,resource.data,['status','reference','updatedAt'])
+        && request.resource.data.status in ['paid','rejected'] && request.resource.data.updatedAt == request.time
+        && request.resource.data.reference is string && request.resource.data.reference.size() >= 3 && request.resource.data.reference.size() <= 120
+        && get(playerPath(resource.data.userId)).data.activeWithdrawal == id
+        && getAfter(playerPath(resource.data.userId)).data.activeWithdrawal == ''
+        && getAfter(playerPath(resource.data.userId)).data.lastAction.withdrawalId == id
+        && getAfter(playerPath(resource.data.userId)).data.updatedAt == request.time;
+      allow delete: if false;
+    }
+    match /{document=**} { allow read,write: if false; }
+  }
+}

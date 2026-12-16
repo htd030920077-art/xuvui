@@ -9,9 +9,13 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test test/server.test.mjs test/firebase-token.test.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:firestore": "firebase emulators:exec --only firestore --project demo-xuvui \"node --test test/firestore.test.mjs\""
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0"
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "@playwright/test": "^1.66.0",
+    "firebase": "^11.10.0",
+    "firebase-tools": "^14.11.2"
   }
 }
