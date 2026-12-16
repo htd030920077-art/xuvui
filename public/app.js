@@ -5,16 +5,16 @@ import { UPGRADE_PRICES, MAX_LEVEL, LAY_INTERVAL, eggsPerBatch } from './farm-ru
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n || 0).toLocaleString('vi-VN');
 const date = n => new Date(n).toLocaleDateString('vi-VN');
-const labels = {home:'Trang chủ',farm:'Nông trại',friends:'Bạn bè',wallet:'Ví tiền',profile:'Tôi'};
+const labels = {home:'Trang chủ',mine:'Mỏ khoáng sản',farm:'Nông trại',friends:'Bạn bè',wallet:'Ví tiền',profile:'Tôi'};
 let state = null, page = 'home', authMode = 'register', afterAuth = null, timeOffset = 0, bankList = [], pendingWithdrawal = null, refreshing = false;
 let toastTimer;
 let backendUnavailable = false;
 let farmBackend = null, connectingFarm = false;
 let initialStateReady = false;
 let googleAuth = null, googleUser = null, googleError = error => error?.message || 'Chưa thể kết nối Google.', signingInGoogle = false;
-const serviceMessage = 'Đăng nhập Google để mở nông trại. Nếu dịch vụ chưa sẵn sàng, bạn vẫn có thể xem trước trang trại 2D.';
-function setupNotice(message) { const box=$('service-notice'); box.replaceChildren(node('p','',message)); const retry=node('button','setup-retry','Kết nối lại'); retry.type='button';retry.onclick=()=>googleUser ? connectGoogleFarm(googleUser) : askAuth(()=>go('farm'));box.append(retry);box.hidden=false; }
-function farmError(error) { if(['permission-denied','failed-precondition','not-found'].includes(error?.code))return 'Nông trại chưa được thiết lập xong. Bạn có thể xem trước; hãy thử kết nối lại sau.';if(error?.code==='unavailable')return 'Mất kết nối nông trại. Vui lòng kiểm tra mạng rồi thử lại.';return error?.message || 'Chưa thể kết nối nông trại.'; }
+const serviceMessage = 'Đăng nhập Google để lưu tiến trình và sử dụng ví.';
+function setupNotice(message) { const box=$('service-notice'); box.replaceChildren(node('p','',message)); const retry=node('button','setup-retry','Kết nối lại'); retry.type='button';retry.onclick=()=>googleUser ? connectGoogleFarm(googleUser) : askAuth(()=>go(page));box.append(retry);box.hidden=false; }
+function farmError(error) { if(['permission-denied','failed-precondition','not-found'].includes(error?.code))return 'Chưa kết nối được dữ liệu trò chơi. Vui lòng thử lại sau.';if(error?.code==='unavailable')return 'Mất kết nối nông trại. Vui lòng kiểm tra mạng rồi thử lại.';return error?.message || 'Chưa thể kết nối nông trại.'; }
 function toast(message) { $('toast').textContent = message; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true,4500); }
 async function api(path, data) {
   if(farmBackend && ['state','collect','buy','upgrade','expand','withdraw'].includes(path)) { try { return await farmBackend.request(path,data); } catch(error) {throw new Error(farmError(error));} }
@@ -36,21 +36,35 @@ function textAll(selector, value) { document.querySelectorAll(selector).forEach(
 function node(tag, className, text) { const n = document.createElement(tag); if (className) n.className=className; if (text !== undefined) n.textContent=text; return n; }
 function empty(target, icon, text) { target.replaceChildren(); const e = node('div','empty'); e.append(node('span','',icon),document.createTextNode(text)); target.append(e); }
 function listRow(title, subtitle, amount, positive = false) { const r = node('div','list-row'), body=node('div'); body.append(node('div','',title),node('small','',subtitle)); r.append(body,node('strong',positive ? 'positive' : '',amount)); return r; }
-function askAuth(next) { afterAuth=next; $('auth-error').textContent=''; $('legacy-auth').hidden=backendUnavailable; if(backendUnavailable)$('auth-subtitle').textContent='Chọn tài khoản Google để bắt đầu nông trại miễn phí.'; if (!$('auth-dialog').open) $('auth-dialog').showModal(); }
+function askAuth(next) { afterAuth=next; $('auth-error').textContent=''; $('legacy-auth').hidden=backendUnavailable; if(backendUnavailable)$('auth-subtitle').textContent='Chọn tài khoản Google để chơi miễn phí.'; if (!$('auth-dialog').open) $('auth-dialog').showModal(); }
 function requireAccount(fn) { if (!state) { if (googleUser) return toast('Nông trại chưa kết nối. Nhấn Kết nối lại để thử lại.'); return askAuth(fn); } return fn(); }
+let stopMine, mineKey;
+async function syncMine(){
+ const key=page==='mine'?(state?.user.id||googleUser?.uid||'guest')+':'+!!farmBackend:null;
+ if(key===mineKey)return;
+ mineKey=key;stopMine?.();stopMine=null;
+ const root=$('view-mine');root.replaceChildren();
+ if(!key)return;
+ try{
+ const {mountMine}=await import('./mine.js');
+ if(key===mineKey)stopMine=mountMine(root,farmBackend?.mine,()=>askAuth(()=>go('mine')),async()=>{const backend=farmBackend;if(backend){const value=await backend.request('state');if(backend===farmBackend)setState(value)}},!!googleUser);
+ }catch(e){root.textContent='Không tải được mỏ. Vui lòng tải lại trang.';console.error(e)}
+}
 function navigate() {
   page = location.hash.slice(1).split('?')[0] || 'home'; if (!(page in labels)) page='home';
   document.querySelectorAll('.view').forEach(el => el.hidden = el.id !== `view-${page}`);
-  document.querySelectorAll('[data-nav]').forEach(el => { const active = el.dataset.nav === (page === 'farm' ? 'home' : page); el.classList.toggle('active',active); if (active) el.setAttribute('aria-current','page'); else el.removeAttribute('aria-current'); });
+  document.querySelectorAll('[data-nav]').forEach(el => { const active = el.dataset.nav === (['farm','mine'].includes(page) ? 'home' : page); el.classList.toggle('active',active); if (active) el.setAttribute('aria-current','page'); else el.removeAttribute('aria-current'); });
   $('page-label').textContent=labels[page];
   document.title=`${labels[page]} — Xu Vui`;
   if (['farm','friends','wallet','profile'].includes(page) && !state && !(page==='profile' && googleUser)) { if (googleUser) {if(page!=='farm')toast('Nông trại chưa kết nối. Bạn có thể xem trước trang trại.');} else askAuth(null); }
+  syncMine();
   window.scrollTo(0,0);
 }
 function go(target) { if (location.hash === `#${target}`) navigate(); else location.hash=target; }
 function render() {
+  syncMine();
   const u = state?.user;
-  const name = u?.display_name || googleUser?.displayName || 'người làm vườn';
+  const name = u?.display_name || googleUser?.displayName || 'bạn mới';
   textAll('[data-name]',name); textAll('[data-coins]',fmt(u?.coins)); textAll('[data-eggs]',fmt(u?.eggs)); textAll('[data-chickens]',state ? fmt(state.chickens.length) : '—'); textAll('[data-nests]',state ? fmt(u.nests) : '—');
   $('account-button').textContent = u || googleUser ? name[0].toUpperCase() : '☺';
   $('account-button').setAttribute('aria-label',u || googleUser ? `Tài khoản ${name}` : 'Đăng nhập');
@@ -61,8 +75,6 @@ function render() {
   $('farm-capacity').textContent=state ? fmt(u.capacity) : '—';
   $('farm-production').textContent=state ? `${fmt(state.chickens.reduce((sum,c)=>sum+eggsPerBatch(c.level || 0),0))} trứng` : '—';
   renderFarmScene($('farm-world'),state);
-  if (u?.eggs) { $('harvest-title').textContent=`Giỏ trứng đã có ${fmt(u.eggs)} quả rồi!`; $('harvest-description').textContent=`Ghé nông trại để thu hoạch và nhận ${fmt(u.eggs*2)} xu nhé.`; }
-  else { $('harvest-title').textContent='Một chút kiên nhẫn, một giỏ trứng xinh'; $('harvest-description').textContent='Gà cấp 0 đẻ 3 trứng mỗi 60 phút. Trứng vẫn được tích lũy khi bạn rời trang.'; }
   const nestList=$('nest-list'); nestList.replaceChildren();
   const count = u?.nests || 0, chickens = state?.chickens || [];
   if(!state)empty(nestList,'🌱','Nông trại sẽ xuất hiện khi dịch vụ sẵn sàng.');
@@ -83,7 +95,7 @@ function render() {
   $('friend-count').textContent=`${fmt(state?.friendCount)} người bạn`;
   const friends=$('friend-list'); friends.replaceChildren();
   if (!state?.friends.length) empty(friends,'🌱','Chưa có bạn bè tham gia. Chia sẻ liên kết để rủ bạn nhé!');
-  else for (const f of state.friends) friends.append(listRow(f.display_name,`Tham gia ${date(f.created_at)}`,'🐣'));
+  else for (const f of state.friends) friends.append(listRow(f.display_name,`Tham gia ${date(f.created_at)}`,'✿'));
   const ledger=$('ledger-list'); ledger.replaceChildren();
   if (!state?.ledger.length) empty(ledger,'🧺','Hoạt động thu hoạch và mua sắm sẽ xuất hiện ở đây.');
   else for (const l of state.ledger) { const row=listRow(l.note,`${date(l.created_at)} · ${new Date(l.created_at).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})}`,l.coins ? `${l.coins > 0 ? '+' : ''}${fmt(l.coins)} xu` : '—',l.coins>0); if(l.coins<0) row.lastChild.className='negative'; ledger.append(row); }
@@ -124,17 +136,17 @@ async function refresh() {
   if (refreshing) return;
   refreshing=true;
   try { setState(await api('state')); }
-  catch(e) { if (e.status===401) {state=null;render(); if(page!=='home')askAuth(null);} }
+  catch(e) { if (e.status===401) {state=null;render(); if(!['home','mine'].includes(page))askAuth(null);} }
   finally { setTimeout(()=>refreshing=false,5000); }
 }
 window.addEventListener('hashchange',navigate);
-document.querySelectorAll('[data-action]').forEach(b => b.addEventListener('click',()=>{if(b.dataset.action==='farm' && googleUser)go('farm');else requireAccount(()=>go(b.dataset.action));}));
+document.querySelectorAll('[data-action]').forEach(b => b.addEventListener('click',()=>{if(b.dataset.action==='mine')go('mine');else if(b.dataset.action==='farm' && googleUser)go('farm');else requireAccount(()=>go(b.dataset.action));}));
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click',() => $(b.dataset.close).close()));
 $('account-button').onclick=()=>{if(state || googleUser)go('profile');else askAuth(()=>go('profile'));};
 $('open-shop').onclick=()=>requireAccount(()=>{ $('shop-error').textContent=''; $('shop-dialog').showModal(); });
-function switchAuth(mode) { authMode=mode; $('name-field').hidden=mode==='login'; $('display-name').required=mode==='register'; $('register-tab').classList.toggle('selected',mode==='register'); $('login-tab').classList.toggle('selected',mode==='login'); $('password').autocomplete=mode==='register'?'new-password':'current-password'; $('auth-submit').textContent=mode==='register'?'Tạo nông trại miễn phí →':'Đăng nhập →'; $('auth-error').textContent=''; $('auth-title').textContent=mode==='register'?'Nông trại nhỏ chờ bạn':'Chào mừng bạn trở lại'; $('auth-subtitle').textContent=mode==='register'?'Đăng ký để nhận 1 gà mái và 1 ổ đẻ miễn phí.':'Đăng nhập để tiếp tục chăm sóc đàn gà.'; }
+function switchAuth(mode) { authMode=mode; $('name-field').hidden=mode==='login'; $('display-name').required=mode==='register'; $('register-tab').classList.toggle('selected',mode==='register'); $('login-tab').classList.toggle('selected',mode==='login'); $('password').autocomplete=mode==='register'?'new-password':'current-password'; $('auth-submit').textContent=mode==='register'?'Tạo tài khoản miễn phí →':'Đăng nhập →'; $('auth-error').textContent=''; $('auth-title').textContent=mode==='register'?'Chào mừng đến Xu Vui':'Chào mừng bạn trở lại'; $('auth-subtitle').textContent=mode==='register'?'Đăng ký miễn phí để lưu tiến trình.':'Đăng nhập để tiếp tục chơi.'; }
 $('register-tab').onclick=()=>switchAuth('register'); $('login-tab').onclick=()=>switchAuth('login');
-$('auth-form').onsubmit=async e=>{e.preventDefault();const b=$('auth-submit');b.disabled=true;$('auth-error').textContent='';try{const data=Object.fromEntries(new FormData(e.target));data.referrer=new URLSearchParams(location.search).get('ref');setState(await api(authMode,data));$('auth-dialog').close();$('auth-form').reset();toast(authMode==='register'?'Nông trại đã sẵn sàng! Bạn nhận được 1 gà và 1 ổ đẻ.':'Chào mừng bạn trở lại nông trại!');const next=afterAuth;afterAuth=null;if(next)next();else if(page==='home')go('farm');}catch(error){$('auth-error').textContent=error.message;}finally{b.disabled=false;}};
+$('auth-form').onsubmit=async e=>{e.preventDefault();const b=$('auth-submit');b.disabled=true;$('auth-error').textContent='';try{const data=Object.fromEntries(new FormData(e.target));data.referrer=new URLSearchParams(location.search).get('ref');setState(await api(authMode,data));$('auth-dialog').close();$('auth-form').reset();toast(authMode==='register'?'Tạo tài khoản thành công!':'Chào mừng bạn trở lại!');const next=afterAuth;afterAuth=null;if(next)next();}catch(error){$('auth-error').textContent=error.message;}finally{b.disabled=false;}};
 $('logout').onclick=async()=>{const b=$('logout');b.disabled=true;try{if(state && !farmBackend)await api('logout',{});if(googleAuth)await googleAuth.signOut();googleUser=null;state=null;farmBackend=null;afterAuth=null;render();go('home');toast('Đã đăng xuất. Hẹn gặp lại bạn!');}catch(e){toast(e.message);}finally{b.disabled=false;}};
 $('collect').onclick=async()=>{const b=$('collect');b.disabled=true;try{const before=state.user.coins;setState(await api('collect',{}));toast(`Đã thu hoạch! +${fmt(state.user.coins-before)} xu vào ví.`);}catch(e){toast(e.message);}finally{render();}};
 document.querySelectorAll('[data-buy]').forEach(b=>b.onclick=async()=>{b.disabled=true;$('shop-error').textContent='';try{setState(await api('buy',{item:b.dataset.buy}));$('shop-dialog').close();toast(b.dataset.buy==='chicken'?'Đã đón thêm một bạn gà! Lứa trứng đầu sau 1 giờ.':'Đã thêm một ổ đẻ. Bạn có thể mua thêm gà rồi!');}catch(e){$('shop-error').textContent=e.message;}finally{render();}});
@@ -168,7 +180,7 @@ async function loadGoogleAuth() {
 }
 async function connectGoogleFarm(user) {
   if(connectingFarm)return;
-  connectingFarm=true;setupNotice('Đang kết nối nông trại…');$('service-notice').querySelector('button').disabled=true;
+  connectingFarm=true;setupNotice('Đang kết nối trò chơi…');$('service-notice').querySelector('button').disabled=true;
   try{const backend=await createFirestoreFarm(user);const value=await backend.load(new URLSearchParams(location.search).get('ref') || '');if(googleUser?.uid!==user.uid)return;farmBackend=backend;setState(value);$('service-notice').hidden=true;}
   catch(error){if(googleUser?.uid!==user.uid)return;farmBackend=null;state=null;setupNotice(farmError(error));render();}
   finally{connectingFarm=false;}
@@ -181,8 +193,8 @@ async function acceptGoogleUser(user, restoring = false) {
   if ($('auth-dialog').open) $('auth-dialog').close();
   if (!restoring) {
     const next=afterAuth;afterAuth=null;
-    toast(state?'Đăng nhập thành công. Nông trại đã sẵn sàng!':'Đã đăng nhập Google. Bạn có thể xem trước nông trại trong lúc chờ kết nối.');
-    if(state && next)next();else go('farm');
+    toast(state?'Đăng nhập thành công!':'Đã đăng nhập Google. Đang chờ kết nối dữ liệu.');
+    if(next)next();else go('home');
   }
 }
 $('google-sign-in').onclick = async () => {

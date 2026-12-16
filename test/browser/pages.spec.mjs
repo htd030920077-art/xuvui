@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures.mjs';
 import { readFileSync } from 'node:fs';
 const assets = {
+  '/public/mine.svg':['public/mine.svg','image/svg+xml'],
   '/': ['index.html','text/html'],
   '/public/style.css': ['public/style.css','text/css'],
   '/public/app.js': ['public/app.js','text/javascript'],
@@ -31,9 +32,9 @@ for (const prefix of ['', '/xuvui']) {
     await expect(page.locator('#service-notice')).toBeVisible();
     await expect(page.locator('#service-notice')).toContainText('Đăng nhập Google');
     expect(await page.locator('.hero-art').evaluate(e=>e.complete && e.naturalWidth>0)).toBe(true);
-    expect(await page.locator('.hero').evaluate(e=>getComputedStyle(e).position)).toBe('relative');
+    expect(await page.locator('.game-card').first().evaluate(e=>getComputedStyle(e).position)).toBe('relative');
     await expect(page.locator('#bank option')).toHaveCount(71);
-    await page.getByRole('button',{name:'Vào nông trại'}).click();
+    await page.getByRole('button',{name:/Vào nông trại/}).click();
     await expect(page.locator('#auth-dialog')).toBeVisible();
     await expect(page.locator('#legacy-auth')).not.toBeVisible();
     await expect(page.locator('#google-sign-in')).toBeEnabled();

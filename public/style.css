@@ -17,3 +17,51 @@
 .nest .nest-level{display:block;margin:4px 0 7px}.nest small{line-height:1.7}.admin-wrap textarea{width:100%;margin-top:15px;border:1px solid var(--line);border-radius:10px;padding:12px;background:#fafcf5;font:11px/1.6 monospace;color:var(--ink)}
 
 .advertising-slot{margin:32px 0 18px;max-width:970px;border:1px solid #e1e5d9;border-radius:12px;background:#fff;padding:12px}.advertising-slot.farm-advertising-slot{margin-top:160px}.ad-label{font-size:10px;font-weight:500;letter-spacing:.5px;color:#88917c;margin-bottom:10px}.ad-preview{min-height:120px;display:flex;align-items:center;justify-content:center;gap:9px;flex-direction:column;background:#f4f6ef;border:1px dashed #cfd8bf;border-radius:8px;text-align:center;padding:20px;color:#869775}.ad-preview strong{font-size:15px;font-weight:500}.ad-preview span{font-size:11px}.ad-creative{display:block;text-align:center}.ad-creative img{max-width:100%;height:auto;display:block;margin:auto}.ad-advertiser{display:block;font-size:10px;color:#8b967f;margin-top:8px}@media(max-width:760px){.advertising-slot{margin-top:25px;padding:10px}.advertising-slot.farm-advertising-slot{margin-top:160px}.ad-preview{min-height:100px}.ad-preview span{font-size:10px}}
+
+/* Mini games */
+.arcade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.game-card{position:relative;overflow:hidden;display:flex;flex-direction:column;border-radius:25px;border:1px solid var(--line);padding:0;background:white;text-align:left;color:inherit;box-shadow:0 10px 26px #243c3010}
+.game-card img{position:static;width:100%;max-width:none;aspect-ratio:1.92;object-fit:cover;background:#e4efce}
+.game-card .hero-art{object-fit:contain;background:linear-gradient(#e1f0da,#f2f1cf)}
+.game-card>span{width:100%;padding:22px;position:relative}
+.game-card strong{display:block;font-size:clamp(18px,2vw,26px)}
+.game-card small{font-size:10px;letter-spacing:2px;color:#688271;font-weight:bold}
+.game-card b{display:block;color:#fff;background:#305c46;padding:10px 18px;border-radius:12px;margin-top:14px;width:fit-content}
+.game-card:last-child b{background:#4b426a}
+.game-card:hover{transform:translateY(-3px)}
+.mine-title,.depth,.vitals,.quick,.pad,#chat-form,#npc-menu{display:flex;align-items:center;gap:6px}
+.mine-title{justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
+.mine-title a{font-weight:bold}
+#purse{color:#945c10}
+#mode:not(:empty){background:#fff3d7;padding:8px 12px;margin:0 0 10px;border-radius:14px;font-size:12px}
+.mine-grid:not([hidden]){display:grid;grid-template-columns:minmax(300px,450px) minmax(250px,1fr);gap:18px}
+.console,.booth{align-self:start;padding:16px;background:white;border-radius:21px;min-width:0;border:1px solid var(--line)}
+.console{padding:8px;background:#191931;color:#fff;border:0;box-shadow:0 12px 24px #23223c20}
+#pit{width:100%;display:block;image-rendering:pixelated;border-radius:12px;touch-action:manipulation;cursor:crosshair}
+.vitals{margin:2px 2px 9px}
+.vitals span{text-align:center;flex:1;font-size:12px;border-radius:7px;padding:4px 0;--bar:#b93756;background:linear-gradient(to right,var(--bar) var(--fill),#3b374f var(--fill))}
+.vitals span:nth-child(2){--bar:#98591e}.vitals span:nth-child(3){--bar:#25649f}
+.depth{font-size:12px;justify-content:space-between;color:#cec9df;margin:4px}
+#mine-msg{font-weight:bold;text-align:center;color:#ffe5a1;font-size:12px;min-height:24px}
+#view-mine button:not(.close){font-size:13px;font-weight:bold;color:#fff;border:0;border-radius:10px;background:#355c4b;padding:10px;min-height:41px}
+#view-mine .console button{flex:1;padding:6px 2px;background:#443e63;border-bottom:3px solid #302949;touch-action:none;user-select:none}
+#view-mine .quick button{background:#37746a;margin-top:6px}#view-mine .quick button:last-child{background:#b95345}
+#view-mine button:hover{filter:brightness(1.14)}
+.booth{margin-bottom:12px}
+.booth h2{margin-bottom:12px}
+#npc-menu{flex-wrap:wrap}#equipment,.booth p,.mine-row p{font-size:12px;color:#596860;margin-top:6px}
+#chats{height:170px;overflow:auto;overflow-wrap:anywhere;background:#f3f6ee;border-radius:12px;padding:8px;margin-bottom:10px}
+.booth summary{cursor:pointer;font-weight:bold}
+#booth-body button{margin:5px 4px 5px 0}
+#booth-body input,#booth-body select,.miner-name input{margin:8px 0}
+#booth-body article,.mine-row{padding:8px 0;border-bottom:1px solid var(--line)}
+.mine-row{display:flex;gap:8px;align-items:center}
+.mine-row div{flex:1}
+.bag-slots{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.bag-slots span{min-height:48px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:#efeff6;font-size:12px}
+.mine-row canvas,.bag-slots canvas{width:34px}
+#mine-error{position:sticky;bottom:0;background:white;color:#a2473a;font-size:13px}
+.miner-name{max-width:460px;margin:auto;background:linear-gradient(white,white) padding-box;border-top:6px solid #574877}
+.miner-name:before{content:'';display:block;aspect-ratio:2;background:center/cover url('./mine.svg');border-radius:13px;margin-bottom:14px}
+@media(max-width:950px){.mine-grid:not([hidden]){display:block;max-width:460px;margin:auto}.console{margin-bottom:14px}}
+@media(max-width:680px){.arcade{grid-template-columns:1fr;gap:16px}.game-card>span{padding:14px 16px}.game-card b{font-size:12px;padding:10px;position:absolute;right:12px;top:50%;transform:translateY(-50%);margin:0}.game-card img{aspect-ratio:2.45}.mine-title h1{font-size:17px}.mine-title{font-size:12px}#view-mine{margin:0 -8px}.mine-title{padding:0 6px}.vitals span,.depth{font-size:11px}}

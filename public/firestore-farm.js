@@ -134,5 +134,5 @@ export async function createFirestoreFarm(user, injected = {}) {
       tx.set(eventRef,{kind,coins:refund,note:`${status==='paid'?'Đã chi trả':'Hoàn xu'} lệnh #${id}: ${reference.trim()}`,createdAt:serverTimestamp()});
     });
   }
-  return {load,request,tick:envelope,listWithdrawals,reviewWithdrawal};
+  return {mine:{sdk,db,uid:user.uid},load,request,tick:envelope,listWithdrawals,reviewWithdrawal};
 }

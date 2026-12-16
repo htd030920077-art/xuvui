@@ -1,8 +1,19 @@
-# Xu Vui — Nông trại gà trên GitHub Pages
+# Xu Vui — Kho mini game trên GitHub Pages
 
-Giao diện tiếng Việt: **Trang chủ · Bạn bè · Ví tiền · Tôi**. Người chơi đăng nhập Google, chăm nông trại 2D có gà chuyển động và trứng xuất hiện trong từng ổ.
+Giao diện tiếng Việt: **Trang chủ · Bạn bè · Ví tiền · Tôi**. Trang chủ mở hai trò chơi độc lập qua `#farm` và `#mine`.
 
-## Luật chơi
+## Mỏ khoáng sản
+
+- **Triển khai** trên GitHub Pages như trước. Với database đã có, cập nhật toàn bộ [Firestore Rules](firestore.rules) rồi tải lại trang. Bản mới dùng thêm `miners`, `minerNames`, `minerChat` và `minerTrades`. Tên thợ mỏ duy nhất, tìm theo tên chính xác không phân biệt chữ hoa thường. Người dùng Google đã xác minh có thể trò chuyện và tìm tên. Chỉ hiển thị 40 tin mới nhất. Bộ lọc tên và liên kết theo mẫu có thể bỏ sót cách viết lách luật.
+- **Chơi thử** khi chưa kết nối Firestore hoặc chạy Node/SQLite. Trình duyệt lưu riêng lượt thử trên thiết bị. Xu thử không chuyển vào ví hoặc sang tài khoản Google. Quầy Quặng của tài khoản Firestore có hai nút chuyển xu giữa mỏ và ví. Số dư mỏ phục vụ mua sắm và trao đổi. Chỉ xu trong ví mới dùng được cho lệnh rút.
+- **Điều khiển** bằng phím mũi tên hoặc nút cảm ứng. Nhấn ô kề để phá, bước vào ô trống và leo theo thang. Phím cách hoặc Đánh khi đứng cạnh quái. Sát thương cuốc gỗ, sắt, kim cương lần lượt là 100, 150, 250. Nhện cắn mất 20 máu. Mở quầy hoặc balo tạm dừng chiến đấu. Hết máu hồi sinh tại trại, giữ đồ.
+- **Địa hình** gồm 9 × 120 ô với 10 hang 4 × 2. Tỷ lệ tính trên 1.000 khối còn lại. Khi hết khối, mỏ được tạo lại và cộng 20 xu. Đá dư giữ lại. Cuốc gỗ có thể thu tối đa 746 xu trong một mỏ, nên cần chuyển thêm xu từ ví để mua cuốc sắt (5.000) hoặc kim cương (20.000). Cuốc sắt đào cả sắt và vàng. Có thể lên thẳng kim cương.
+- **Balo** xếp chồng theo loại, mỗi mẫu trang phục tối đa một món, đồ đang mặc vẫn chiếm ô. Thưởng tốc độ trang phục cộng dồn tối đa 12%, kể cả bộ kim cương gồm bốn món +4%. Chỉ đủ bộ cùng chất liệu mới tăng máu. Hạ một khối tiêu tốn 1–2,25 điểm no và 0,5 nước. Di chuyển tốn 0,1 nước, đánh tốn 0,3 no và 0,25 nước.
+- **Trung gian** cho đổi một phụ kiện đã tháo lấy xu hoặc một phụ kiện khác. Bên có giá thấp phải đạt ít nhất 50% bên cao. Gửi đề nghị là xác nhận của người bán. Khi bên kia đồng ý, máy chủ bắt đầu tính 10 giây. Cả hai được hủy trước khi khớp. Khi một bên đang mở mỏ, ứng dụng yêu cầu Firestore khớp cả hai trong cùng giao dịch. Nếu cả hai thoát, yêu cầu chờ tới khi một người trở lại. Không giữ chỗ hay trừ trước. Thiếu đồ, xu hoặc ô trống thì cần thử lại hoặc hủy.
+- **Giới hạn vận hành**. Mỗi khối cần giao dịch Firestore. Theo dõi hạn mức đọc và ghi Spark, nhất là khi nhiều người cùng chơi. Firestore xác minh quặng, ô trống lân cận, khoảng thời gian giữa các lần đào, cuốc, đồ, giá, giao dịch và số dư. Vị trí, chiến đấu, đuốc đã đặt và chỉ số sinh tồn lưu trên thiết bị và có thể bị sửa. Rules không xác minh toàn bộ đường đi hoặc chống bot. Nên giữ rút tiền đóng khi thử nghiệm và bổ sung kiểm soát gian lận phía máy chủ trước khi chi trả tiền thật.
+
+
+## Nuôi gà
 
 - Tài khoản mới được tặng đúng 1 gà cấp 0, 1 ổ đẻ và 1 chỗ đặt ổ. Không cần nạp tiền.
 - Mỗi gà có chu kỳ **60 phút** riêng kể từ lúc nhận/mua. Trứng vẫn tích lũy khi rời trang; mỗi trứng thu hoạch được **2 xu**.
@@ -32,7 +43,7 @@ Không cần VPS hoặc máy chủ Node cho phương án này. Giao diện gọi
 1. Trong [Firebase Console → Firestore Database](https://console.firebase.google.com/project/xuvui-9175f/firestore), tạo cơ sở dữ liệu **Cloud Firestore**, database ID `(default)`, Standard edition / Production mode. Firestore là dịch vụ riêng, không phải Realtime Database cũ. Chọn vị trí phù hợp trước khi tạo.
 2. Mở tab **Rules**, dán toàn bộ nội dung [firestore.rules](firestore.rules) rồi **Publish**. Có thể dùng [trang hướng dẫn và nút sao chép](public/setup-firestore.html) sau khi cập nhật website. Nếu dự án đã có dữ liệu Firestore khác, cần đối chiếu và hợp nhất quy tắc trước; không để quy tắc `allow write: if true` bao trùm các collection game vì nó sẽ vô hiệu hóa kiểm tra bảo vệ game.
 
-Sau khi hợp nhất bản sửa vào `main` và Pages triển khai xong, mở website, đăng nhập Google và nhấn **Vào nông trại** hoặc **Kết nối lại**. Lần kết nối đầu tạo nông trại miễn phí. Khi Firestore chưa được tạo hoặc chưa đăng quy tắc, website chỉ cho xem trước cảnh 2D; các thao tác thay đổi xu bị khóa và không có số dư giả lưu trong trình duyệt.
+Sau khi hợp nhất bản sửa vào `main` và Pages triển khai xong, mở website, đăng nhập Google và nhấn **Vào nông trại** hoặc **Kết nối lại**. Lần kết nối đầu tạo nông trại miễn phí. Khi Firestore chưa được tạo hoặc chưa đăng quy tắc, nông trại chỉ cho xem trước cảnh 2D, còn mỏ có chế độ chơi thử tách biệt.
 
 Firestore có hạn mức cho gói Spark; lượng đọc/ghi thực tế phụ thuộc số người chơi và hoạt động. Phiên Pages không thăm dò dữ liệu mỗi 30 giây: đồng hồ và trứng hiển thị tính từ dữ liệu đã đọc, còn giao dịch luôn được Firestore kiểm tra theo giờ máy chủ. Thu nhiều gà tạo giao dịch riêng cho từng gà; nếu mất mạng giữa chừng, các gà đã thu vẫn được ghi nhận, phần còn lại có thể thu sau. Nút kết nối lại cần mạng.
 

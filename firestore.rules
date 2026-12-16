@@ -79,6 +79,152 @@ service cloud.firestore {
         && p.activeWithdrawal == '' && n.activeWithdrawal == a.withdrawalId && a.withdrawalId.matches('^[A-Za-z0-9]{20}$')
         && w.userId == uid && w.status == 'pending' && w.createdAt == request.time && n.coins == p.coins-w.coins;
     }
+    // Mining and trading
+    function miner(uid) { return /databases/$(database)/documents/miners/$(uid); }
+    function alias(name) { return /databases/$(database)/documents/minerNames/$(name); }
+    function deal(id) { return /databases/$(database)/documents/minerTrades/$(id); }
+    function mineTransfer(n,p,uid) {
+      let m=getAfter(miner(uid)).data;
+      return changedOnly(n,p,['coins','updatedAt','lastAction']) && m.op=='bank'
+        && m.coins-get(miner(uid)).data.coins==p.coins-n.coins && p.coins!=n.coins;
+    }
+    function validMinerName(name) {
+      return name is string && name.size()<=15 && name.matches('^[a-zA-ZÀ-ÖØ-öø-ÿĂăĐđĨĩŨũƠơƯưẠ-ỹ]+( [a-zA-ZÀ-ÖØ-öø-ÿĂăĐđĨĩŨũƠơƯưẠ-ỹ]+)*$')
+        && !name.lower().replace(' ','').matches('.*(ditme|địtmẹ|dume|đụmẹ|duma|đụmá|concu|concac|concặc|conlon|conlồn|dcm|vcl|fuck|shit|cunt|sex|địt|lồn|cặc|buồi|búcu|chóđẻ|ditcu|concho).*');
+    }
+    match /minerNames/{name} {
+      allow get: if google();
+      allow create: if google() && keys(request.resource.data,['uid','name'])
+        && request.resource.data.uid==request.auth.uid && request.resource.data.name.lower()==name
+        && getAfter(miner(request.auth.uid)).data.name==request.resource.data.name;
+    }
+    match /minerChat/{id} {
+      allow read: if google();
+      allow create: if google() && chatOK(request.resource.data);
+      allow delete: if admin();
+    }
+    function chatOK(m) {
+      return keys(m,['uid','name','text','at']) && m.uid==request.auth.uid && m.at==request.time
+        && m.name==get(miner(m.uid)).data.name && m.text is string
+        && m.text.matches('^[a-zA-ZÀ-ÖØ-öø-ÿĂăĐđĨĩŨũƠơƯưẠ-ỹ0-9 ,!?+()_-]{1,100}$')
+        && !m.text.lower().matches('.*(http|www|ftp|mailto).*');
+    }
+    function initialMiner(m,uid) {
+      return keys(m,['name','seed','round','dug','bag','slots','gear','pick','coins','last','energy','op','arg','trade'])
+        && validMinerName(m.name) && getAfter(alias(m.name.lower())).data.uid==uid
+        && m.seed is int && m.seed>=0 && m.seed<10000 && m.round==1 && m.dug=={} && m.bag=={}
+        && m.slots==8 && m.gear==['-','-','-','-'] && m.pick==0 && m.coins==0 && m.last==request.time
+        && m.energy==null && m.op=='join' && m.arg==0 && m.trade=='';
+    }
+    function minePrice(k) {
+      return [1,6,9,13,20,50,20,30,25,20,70,600,1500,700,400,1500,3700,2800,1700,5000,9000,8000,4600][int(k)];
+    }
+    function offset(seed,i) {
+      let b=int(i / 108);
+      return i-108*b-9*(3+(int(seed / 6)+b*b+3*b)%7)-(seed+17*b*b)%6;
+    }
+    function air(p,i) {
+      let d=offset(p.seed,i);
+      return i<0 || string(i) in p.dug || (d>=0 && d<=12 && d%9<4);
+    }
+    function mineral(seed,i) {
+      let b=int(i / 108);
+      let d=offset(seed,i);
+      let k=i%108-(d>=4?4:0)-(d>=13?4:0);
+      let r=(k*37+seed+13*b)%100;
+      return r<[100,90,85,80,80,78,75,74,70,68][b]?0:
+        r<[100,100,100,95,90,88,83,80,74,70][b]?1:
+        r<[100,100,100,100,100,98,95,90,82,75][b]?2:
+        r<[100,100,100,100,100,100,100,97,92,86][b]?3:
+        r<[100,100,100,100,100,100,100,100,99,96][b]?4:5;
+    }
+    function buff(k) { return k=='-'?0:int(k)<15?1:int(k)<19?1.5:4; }
+    function miningTime(p,t) {
+      let g=p.gear;
+      let boost=buff(g[0])+buff(g[1])+buff(g[2])+buff(g[3]);
+      let energy=p.energy!=null && p.energy+duration.value(60,'s')>request.time;
+      let speed=[1,1.002,2][p.pick]*(100+(boost>12?12:boost)+(energy?20:0)) / 100.0;
+      return duration.value(int([500,1500,3000,4000,7000,15000][t] / speed),'ms');
+    }
+    function bagDelta(n,p,k,delta) {
+      let qty=p.bag.get(k,0)+delta;
+      return changedOnly(n.bag,p.bag,[k]) && (qty==0 ? !(k in n.bag) : qty>0 && n.bag[k]==qty);
+    }
+    function dig(n,p,i) {
+      let t=mineral(p.seed,i);
+      let finish=p.dug.size()==999;
+      return changedOnly(n,p,['op','arg','trade','dug','round','seed','bag','coins','last'])
+        && i>=0 && i<1080 && !air(p,i) && (air(p,i-9)||air(p,i+9)||(i%9!=0 && air(p,i-1))||(i%9!=8 && air(p,i+1)))
+        && t<=[1,3,5][p.pick] && n.last==request.time && p.last+miningTime(p,t)<=request.time
+        && bagDelta(n,p,string(t),1)
+        && (finish ? n.dug=={} && n.round==p.round+1 && n.seed==(p.seed+73)%10000 && n.coins==p.coins+20
+          : changedOnly(n.dug,p.dug,[string(i)]) && n.dug[string(i)]==true && n.round==p.round && n.seed==p.seed && n.coins==p.coins);
+    }
+    function wear(n,p,k) {
+      let s=(int(k)-11)%4;
+      return int(k)>=11 && k in p.bag && changedOnly(n,p,['op','arg','trade','gear']) && n.gear is list && n.gear.size()==4
+        && n.gear[s]==(p.gear[s]==k?'-':k)
+        && n.gear[(s+1)%4]==p.gear[(s+1)%4] && n.gear[(s+2)%4]==p.gear[(s+2)%4] && n.gear[(s+3)%4]==p.gear[(s+3)%4];
+    }
+    function mineAction(n,p,i,uid) {
+      let k=string(i);
+      return (n.op=='dig' && dig(n,p,i))
+        || (n.op=='wear' && wear(n,p,k))
+        || (n.op=='buy' && i>=6 && i<=22 && (i<11 || !(k in p.bag)) && changedOnly(n,p,['op','arg','trade','coins','bag']) && bagDelta(n,p,k,1) && n.coins==p.coins-minePrice(k))
+        || (n.op=='sell' && i>=0 && i<6 && changedOnly(n,p,['op','arg','trade','coins','bag'])
+          && bagDelta(n,p,k,-p.bag[k]+(i==0?p.bag[k]%3:0)) && n.coins==p.coins+int(p.bag[k] / (i==0?3:1))*minePrice(k))
+        || (n.op=='use' && i>=6 && i<=10 && changedOnly(n,p,['op','arg','trade','bag','energy']) && bagDelta(n,p,k,-1) && n.energy==(i==10?request.time:p.energy))
+        || (n.op=='slot' && changedOnly(n,p,['op','arg','trade','coins','slots']) && p.slots<20 && n.slots==p.slots+1 && n.coins==p.coins-5000)
+        || (n.op=='pick' && changedOnly(n,p,['op','arg','trade','coins','pick']) && i>p.pick && i<=2 && n.pick==i && n.coins==p.coins-(i==1?5000:20000))
+        || (n.op=='bank' && i!=0 && changedOnly(n,p,['op','arg','trade','coins']) && n.coins==p.coins+i
+          && getAfter(playerPath(uid)).data.lastAction.kind=='mine' && get(playerPath(uid)).data.coins-getAfter(playerPath(uid)).data.coins==i);
+    }
+    function accessory(k) {return k is string && k.matches('^(1[1-9]|2[012])$');}
+    function offer(t) {
+      let value=t.want=='-'?t.amount:minePrice(t.want);
+      return keys(t,['a','b','members','from','to','give','want','amount','at','status'])
+        && t.members==[t.a,t.b] && t.a==request.auth.uid && t.b!=t.a && t.status=='open' && t.at==request.time
+        && t.from==get(miner(t.a)).data.name && t.to==get(miner(t.b)).data.name
+        && accessory(t.give) && t.give in get(miner(t.a)).data.bag && t.give!=t.want
+        && t.amount is int && (t.want=='-' || (accessory(t.want) && t.amount==0))
+        && value*2>=minePrice(t.give) && value<=minePrice(t.give)*2 && value<=18000 && value>=0;
+    }
+    function swapped(n,p,out,inc,delta) {
+      return changedOnly(n,p,['op','arg','trade','coins','bag']) && n.coins==p.coins+delta
+        && changedOnly(n.bag,p.bag,[out,inc]) && !('-' in n.bag)
+        && (out=='-' || (out in p.bag && !(out in p.gear) && !(out in n.bag)))
+        && (inc=='-' || (!(inc in p.bag) && n.bag[inc]==1));
+    }
+    function swap(n,p,uid) {
+      let t=get(deal(n.trade)).data;
+      return t.status=='waiting' && getAfter(deal(n.trade)).data.status=='done' && uid in t.members
+        && (uid==t.a?swapped(n,p,t.give,t.want,t.amount):swapped(n,p,t.want,t.give,-t.amount));
+    }
+    function linked(uid,id) {
+      let m=getAfter(miner(uid)).data;
+      return m.op=='swap' && m.trade==id && get(miner(uid)).data.trade!=id;
+    }
+    function respond(t,n,id) {
+      return request.auth.uid in t.members && changedOnly(n,t,['status','at']) && n.at==request.time && (
+        (n.status=='cancel' && t.status in ['open','waiting'])
+        || (t.status=='open' && n.status=='waiting' && request.auth.uid==t.b)
+        || (t.status=='waiting' && n.status=='done' && request.time>=t.at+duration.value(10,'s') && linked(t.a,id) && linked(t.b,id)));
+    }
+    match /minerTrades/{id} {
+      allow read: if google() && request.auth.uid in resource.data.members;
+      allow create: if google() && id.matches('^[A-Za-z0-9]{20}$') && offer(request.resource.data);
+      allow update: if google() && respond(resource.data,request.resource.data,id);
+    }
+    function minerUpdate(n,p,uid) {
+      return n.keys()==p.keys() && n.coins is int && n.coins>=0 && n.coins<=9007199254740991 && n.bag is map
+        && n.bag.size()<=n.slots && n.arg is int && n.trade is string && n.trade.size()<=32
+        && (n.op=='swap'?swap(n,p,uid):(uid==request.auth.uid && n.trade=='' && mineAction(n,p,n.arg,uid)));
+    }
+    match /miners/{uid} {
+      allow get: if google() && request.auth.uid==uid;
+      allow create: if google() && request.auth.uid==uid && initialMiner(request.resource.data,uid);
+      allow update: if google() && minerUpdate(request.resource.data,resource.data,uid);
+    }
     function userUpdate(n,p,uid) {
       let a = n.lastAction;
       return common(n,uid) && (
@@ -86,6 +232,7 @@ service cloud.firestore {
         || (a.kind == 'buy-chicken' && a.cycles == 0 && buyChicken(n,p,a))
         || (a.kind == 'buy-nest' && a.cycles == 0 && buyNest(n,p))
         || (a.kind == 'expand' && a.cycles == 0 && expand(n,p))
+        || (a.kind == 'mine' && mineTransfer(n,p,uid))
         || (a.kind == 'withdraw' && a.cycles == 0 && withdraw(n,p,a,uid))
       );
     }
