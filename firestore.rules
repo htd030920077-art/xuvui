@@ -1,5 +1,5 @@
 rules_version = '2';
-// XU VUI V8 · Nông trại, mỏ khoáng sản, bạn bè, ví, rút tiền và giftcode.
+// XU VUI V9 · Nông trại, mỏ khoáng sản, bạn bè, ví, rút tiền và giftcode.
 // Dùng cho Cloud Firestore (default). Không cần chuyển dữ liệu từ V7.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -260,37 +260,113 @@ service cloud.firestore {
     }
     function initialMiner(m,uid) {
       let nameKey = aliasKey(m.name);
-      return keys(m,['name','seed','round','dug','bag','slots','gear','pick','coins','last','energy','op','arg','trade'])
+      return keys(m,['name','starter','room','seed','round','dug','bag','slots','gear','pick','coins','last','energy','op','arg','trade'])
         && validMinerName(m.name,nameKey) && exists(playerPath(uid))
         && getAfter(alias(nameKey)).data.uid==uid
         && getAfter(alias(nameKey)).data.name==m.name
-        && m.seed is int && m.seed>=0 && m.seed<10000 && m.round==1 && m.dug=={} && m.bag=={}
+        && m.starter==20 && m.starter is int && m.room=='' && m.seed is int && m.seed>=0 && m.seed<10000 && m.round==1 && m.dug=={} && m.bag=={}
         && m.slots==8 && m.gear==['-','-','-','-'] && m.pick==0 && m.coins==0 && m.last==request.time
         && m.energy==null && m.op=='join' && m.arg==0 && m.trade=='';
     }
 
-    // 7. 9 × 120 ô gồm 1.000 khối và 10 hang. Bảng giá trùng với mine-core.js.
+    // 7. 40 × 170 ô gồm 6.500 khối, 13 hang và đá nền. Bảng giá trùng với mine-core.js.
     function minePrice(k) {
       return [1,6,9,13,20,50,20,30,25,20,70,600,1500,700,400,1500,3700,2800,1700,5000,9000,8000,4600][int(k)];
     }
-    function offset(seed,i) {
-      let b=int(i / 108);
-      return i-108*b-9*(3+(int(seed / 6)+b*b+3*b)%7)-(seed+17*b*b)%6;
+    // 30 phòng. Chỉ sửa chỗ của chính mình, có thể thay một chỗ đã quá hạn.
+    function roomPath(r) { return /databases/$(database)/documents/mineRooms/$(r); }
+    function layerPath(r,b) { return /databases/$(database)/documents/mineRooms/$(r)/layers/$(b); }
+    function progressPath(r) { return /databases/$(database)/documents/mineRooms/$(r)/progress/complete; }
+    function roundNow() { return int(request.time.toMillis() / 1200000); }
+    function validRoom(r) { return r is string && r.matches('^([1-9]|[12][0-9]|30)$'); }
+    function live(r,uid) {
+      return get(roomPath(r)).data.members[uid]+duration.value(90,'s')>request.time;
     }
-    function air(p,i) {
-      let d=offset(p.seed,i);
-      return i<0 || (i<1080 && (string(i) in p.dug || (d>=0 && d<=12 && d%9<4)));
+    function seat(r,n,prev,uid) {
+      let k=n.remove;
+      return validRoom(r) && keys(n,['members','remove']) && n.members is map && n.members.size()<=20
+        && k is string && changedOnly(n.members,prev,[uid,k])
+        && (k=='' ? !('' in n.members) : (!(k in n.members) && prev[k]+duration.value(90,'s')<=request.time))
+        && (uid in n.members
+          ? n.members[uid]==request.time && getAfter(miner(uid)).data.room==r
+          : uid in prev && k=='');
+    }
+    function enter(n,p,uid) {
+      let old=p.get('room','');
+      return n.op=='enter' && n.arg==0 && n.trade=='' && validRoom(n.room) && autoId(n.session)
+        && changedOnly(n,p,['op','arg','trade','room','session','starter','dug'])
+        && n.starter==p.get('starter',20) && n.starter is int && n.dug=={}
+        && getAfter(roomPath(n.room)).data.members[uid]==request.time
+        && (old=='' || old==n.room || !(uid in getAfter(roomPath(old)).data.members));
+    }
+    function position(r,uid,n) {
+      let p=get(miner(uid)).data;
+      return keys(n,['x','y','name','at','face','round','session'])
+        && p.room==r && p.name==n.name && p.session==n.session && live(r,uid)
+        && n.at==request.time && n.round==roundNow() && n.face in [-1,1]
+        && n.x is int && n.x>=0 && n.x<40 && n.y is int && n.y>=-1 && n.y<169;
+    }
+    match /mineRooms/{r} {
+      allow read: if google();
+      allow create: if google() && seat(r,request.resource.data,{},request.auth.uid);
+      allow update: if google() && seat(r,request.resource.data,resource.data.members,request.auth.uid);
+      match /players/{uid} {
+        allow read: if google() && live(r,request.auth.uid);
+        allow create,update: if owner(uid) && position(r,uid,request.resource.data);
+        allow delete: if owner(uid);
+      }
+      match /layers/{b} {
+        allow read: if google() && live(r,request.auth.uid);
+        allow create: if google() && layerWrite(r,b,request.resource.data,{},{});
+        allow update: if google() && layerWrite(r,b,request.resource.data,
+          resource.data.round==roundNow()?resource.data.dug:{},resource.data.round==roundNow()?resource.data.torches:{});
+      }
+      match /progress/complete {
+        allow get: if google() && live(r,request.auth.uid);
+        allow create: if google() && completed(r,request.resource.data,{});
+        allow update: if google() && completed(r,request.resource.data,resource.data.round==roundNow()?resource.data.done:{});
+      }
+    }
+    function completed(r,n,old) {
+      let l=getAfter(layerPath(r,n.b)).data;
+      return keys(n,['done','round','b','at']) && n.round==roundNow() && n.at==request.time
+        && l.at==request.time && l.by==request.auth.uid && l.dug.size()==500
+        && !(n.b in old) && changedOnly(n.done,old,[n.b]) && n.done[n.b]==true;
+    }
+    function layerWrite(r,b,n,dug,lights) {
+      let m=getAfter(miner(request.auth.uid)).data;
+      let k=string(n.i);
+      return keys(n,['dug','torches','round','i','at','by']) && n.at==request.time && n.by==request.auth.uid
+        && n.round==roundNow() && n.i is int && b==string(int(n.i / 520))
+        && m.room==r && m.last==request.time && m.arg==n.i
+        && (m.op=='dig'
+          ? !(k in dug) && n.dug[k]==true && changedOnly(n.dug,dug,[k]) && n.torches==lights
+          : m.op=='torch' && !(k in lights) && n.torches[k]==true && changedOnly(n.torches,lights,[k]) && n.dug==dug);
+    }
+    function offset(seed,i) {
+      let b=int(i / 520);
+      return i-520*b-40*(4+(int(seed / 36)+b*b+3*b)%5)-(seed+17*b*b)%36;
+    }
+    function cavern(seed,i) {
+      let d=offset(seed,i);
+      return d>=0 && d<=124 && d%40<5;
+    }
+    function openCell(r,l,i,seed) {
+      let ref=layerPath(r,string(int(i / 520)));
+      return i<0 || (i<6760 && (string(i) in l.dug || cavern(seed,i)
+        || (int(i / 520)!=int(l.i / 520) && exists(ref) && get(ref).data.round==roundNow() && string(i) in get(ref).data.dug)));
     }
     function mineral(seed,i) {
-      let b=int(i / 108);
+      let b=int(i / 520);
       let d=offset(seed,i);
-      let k=i%108-(d>=4?4:0)-(d>=13?4:0);
-      let r=(k*37+seed+13*b)%100;
-      return r<[100,90,85,80,80,78,75,74,70,68][b]?0:
-        r<[100,100,100,95,90,88,83,80,74,70][b]?1:
-        r<[100,100,100,100,100,98,95,90,82,75][b]?2:
-        r<[100,100,100,100,100,100,100,97,92,86][b]?3:
-        r<[100,100,100,100,100,100,100,100,99,96][b]?4:5;
+      let k=i%520-(d>=5?5:0)-(d>=45?5:0)-(d>=85?5:0)-(d>=125?5:0);
+      let r=(((k*137+seed+13*b)%500)*173+(seed%19)*b)%500;
+      return r<[500,475,465,435,420,400,395,380,370,357,340,333,330][b]?0:
+        r<[500,500,500,480,475,460,450,435,420,402,380,363,355][b]?1:
+        r<[500,500,500,500,500,490,485,475,465,452,435,413,395][b]?2:
+        r<[500,500,500,500,500,500,500,495,490,482,470,455,445][b]?3:
+        r<[500,500,500,500,500,500,500,500,500,497,495,490,485][b]?4:
+        5;
     }
     function buff(k) { return k=='-'?0:int(k)<15?10:int(k)<19?15:40; }
     function miningTime(p,t) {
@@ -304,15 +380,29 @@ service cloud.firestore {
       let qty=p.bag.get(k,0)+delta;
       return changedOnly(n.bag,p.bag,[k]) && (qty==0 ? !(k in n.bag) : qty>0 && n.bag[k] is int && n.bag[k]==qty);
     }
-    function dig(n,p,i) {
-      let t=mineral(p.seed,i);
-      let finish=p.dug.size()==999;
-      return changedOnly(n,p,['op','arg','trade','dug','round','seed','bag','coins','last'])
-        && i>=0 && i<1080 && !air(p,i) && (air(p,i-9)||air(p,i+9)||(i%9!=0 && air(p,i-1))||(i%9!=8 && air(p,i+1)))
-        && t<=[1,3,5][p.pick] && n.last==request.time && p.last+miningTime(p,t)<=request.time
-        && bagDelta(n,p,string(t),1)
-        && (finish ? n.dug=={} && n.round==p.round+1 && n.seed==(p.seed+73)%10000 && n.coins==p.coins+20
-          : changedOnly(n.dug,p.dug,[string(i)]) && n.dug[string(i)]==true && n.round==p.round && n.seed==p.seed && n.coins==p.coins);
+    function finishBonus(r,b) {
+      let progress=getAfter(progressPath(r)).data;
+      return progress.at==request.time && progress.b==b ? (progress.done.size()==13 ? 20 : 0) : -1;
+    }
+    function dig(n,p,i,l,b,seed) {
+      let t=mineral(seed,i);
+      let bonus=l.dug.size()==500?finishBonus(p.room,b):0;
+      return changedOnly(n,p,['op','arg','trade','bag','coins','last'])
+        && !cavern(seed,i) && (openCell(p.room,l,i-40,seed)||openCell(p.room,l,i+40,seed)
+          ||(i%40!=0 && openCell(p.room,l,i-1,seed))||(i%40!=39 && openCell(p.room,l,i+1,seed)))
+        && t<=[1,3,5][p.pick] && p.last+miningTime(p,t)<=request.time
+        && bagDelta(n,p,string(t),1) && bonus>=0 && n.coins==p.coins+bonus;
+    }
+    function block(n,p,i,uid) {
+      let b=string(int(i / 520));
+      let l=getAfter(layerPath(p.room,b)).data;
+      let seed=(roundNow()*73+int(p.room)*397)%10000;
+      return i>=0 && i<6760 && live(p.room,uid) && n.last==request.time
+        && l.at==request.time && l.by==uid && l.i==i && l.round==roundNow()
+        && (n.op=='dig' ? dig(n,p,i,l,b,seed)
+          : openCell(p.room,l,i,seed) && changedOnly(n,p,['op','arg','trade','last','starter','bag'])
+          && (p.starter>0 ? n.starter is int && n.starter==p.starter-1 && n.bag==p.bag
+            : n.starter==0 && bagDelta(n,p,'6',-1)));
     }
     function wear(n,p,k) {
       let s=(int(k)-11)%4;
@@ -338,13 +428,13 @@ service cloud.firestore {
     }
     function mineAction(n,p,i,uid) {
       let k = string(i);
-      return (n.op=='dig' && i>=0 && i<1080 && dig(n,p,i))
+      return (n.op in ['dig','torch'] && block(n,p,i,uid))
         || (n.op=='wear' && wear(n,p,k))
         || (n.op=='buy' && i>=6 && i<=22 && (i<11 || !(k in p.bag))
           && changedOnly(n,p,['op','arg','trade','coins','bag'])
           && bagDelta(n,p,k,1) && n.coins==p.coins-minePrice(k))
         || (n.op=='sell' && i>=0 && i<6 && k in p.bag && sell(n,p,i,k))
-        || (n.op=='use' && i>=6 && i<=10 && changedOnly(n,p,['op','arg','trade','bag','energy'])
+        || (n.op=='use' && i>=7 && i<=10 && changedOnly(n,p,['op','arg','trade','bag','energy'])
           && bagDelta(n,p,k,-1) && n.energy==(i==10 ? request.time : p.energy))
         || (n.op=='slot' && i==0 && changedOnly(n,p,['op','arg','trade','coins','slots'])
           && p.slots<20 && n.slots==p.slots+1 && n.coins==p.coins-5000)
@@ -445,11 +535,13 @@ service cloud.firestore {
     match /miners/{uid} {
       allow get: if owner(uid);
       allow create: if owner(uid) && initialMiner(request.resource.data,uid);
-      allow update: if google() && minerUpdate(request.resource.data,resource.data,uid);
+      allow update: if google() && (request.resource.data.op=='enter'
+        ? (uid==request.auth.uid && enter(request.resource.data,resource.data,uid))
+        : minerUpdate(request.resource.data,resource.data,uid));
     }
 
     // Mọi đường dẫn khác đều bị từ chối.
     match /{document=**} { allow read,write: if false; }
   }
 }
-// XU VUI V8 END
+// XU VUI V9 END

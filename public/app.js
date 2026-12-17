@@ -50,7 +50,7 @@ async function syncMine(){
    return
  }
  try{
- const {mountMine}=await import('./mine.js?v=7');
+ const {mountMine}=await import('./mine.js?v=9');
  if(key===mineKey)stopMine=mountMine(root,farmBackend?.mine,()=>askAuth(()=>go('mine')),async()=>{const backend=farmBackend;if(backend){const value=await backend.request('state');if(backend===farmBackend)setState(value)}},!!googleUser);
  }catch(e){root.textContent='Không tải được mỏ. Vui lòng tải lại trang.';console.error(e)}
 }

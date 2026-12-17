@@ -41,14 +41,14 @@ function checkName(name) {
 }
 
 export async function publish(api, write, log = console.log) {
-  if (!content.startsWith("rules_version = '2';\n// XU VUI V8") ||
-      !content.trimEnd().endsWith('// XU VUI V8 END')) throw Error('Tệp Rules V8 không đầy đủ.');
+  if (!content.startsWith("rules_version = '2';\n// XU VUI V9") ||
+      !content.trimEnd().endsWith('// XU VUI V9 END')) throw Error('Tệp Rules V9 không đầy đủ.');
   const current = await api('GET', release);
   if (current) {
     const old = await api('GET', checkName(current.rulesetName));
     if (!old.source?.files?.length) throw Error('Không đọc được bản cũ để sao lưu.');
     if (old.source.files.length === 1 && old.source.files[0].content === content) {
-      log('Xu Vui V8 đã được đăng trước đó.');
+      log('Xu Vui V9 đã được đăng trước đó.');
       return;
     }
     log('Đã lưu Rules cũ tại ' + write(old));
@@ -70,8 +70,8 @@ export async function publish(api, write, log = console.log) {
     throw Error('Chưa xác nhận được phiên bản đang dùng. Kiểm tra lại tab Rules.');
   const verified = await api('GET', rulesetName);
   if (verified.source?.files?.[0]?.content !== content)
-    throw Error('Nội dung trên Firebase chưa khớp với tệp V8. Kiểm tra lại tab Rules.');
-  log('Đã đăng và kiểm tra Xu Vui V8 trên xuvui-9175f (default).');
+    throw Error('Nội dung trên Firebase chưa khớp với tệp V9. Kiểm tra lại tab Rules.');
+  log('Đã đăng và kiểm tra Xu Vui V9 trên xuvui-9175f (default).');
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {

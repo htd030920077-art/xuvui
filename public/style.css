@@ -184,3 +184,64 @@ body.in-pit :is(.sidebar,.topbar,.main-footer,#service-notice,#toast),#view-mine
 #view-mine #mine-sound[aria-pressed=true]{background:#295943;color:white}
 #chat-status{color:#ad4e36}
 @media (prefers-reduced-motion:reduce){.pad i{transition:none}}
+
+/* Shared mine lobby and landscape controls */
+.room-lobby{max-width:900px;margin:18px auto;padding:clamp(12px,3vw,28px);background:linear-gradient(150deg,#333f5a,#16172a 68%);color:#fff;border-radius:22px;box-shadow:0 12px 34px #19234820}
+.room-title{display:flex;justify-content:space-between;align-items:center}
+.room-title small{color:#7ce6d0;letter-spacing:.12em;font-weight:700;font-size:10px}
+.room-title h2{font-size:clamp(21px,3vw,30px);margin:3px 0}
+.room-title b{background:#14172a;border:1px solid #676080;padding:6px 10px;color:#ffcf79;border-radius:10px;white-space:nowrap}
+.room-lobby p{color:#dce3f8;font-size:12px}
+.room-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(80px,27%),1fr));gap:8px;margin:18px 0 0}
+#view-mine .room-list button{display:grid;gap:3px;background:#363e5c;border:1px solid #586387;box-shadow:0 3px #101329;padding:9px 3px}
+#view-mine .room-list button:is(:focus-visible,:hover){border-color:#6de8c2;background:#315456}
+.room-list small{color:#8cf2cb;font-size:10px}.room-list small:before{content:'';display:inline-block;background:currentColor;width:6px;height:6px;border-radius:50%;margin-right:4px}
+.room-list button:disabled small{color:#fca08b}
+.room-lobby [role=status]:not(:empty){padding:8px;background:#14172a;position:sticky;bottom:4px;color:#ffe79f;border-radius:10px}
+#mine-clock,#room-no{font-size:clamp(10px,min(3.4cqh,1.85cqw),17px);font-weight:bold;white-space:nowrap;color:#8de6cc;font-variant-numeric:tabular-nums}
+#mine-clock{color:#ffd489}#mine-clock.urgent{color:#ff8878}
+#view-mine #preferences{font:700 clamp(19px,6cqh,26px) Arial;padding:0;aspect-ratio:1}
+#view-mine .controls :is(.pad,.dig-pad){width:min(calc(41cqh * var(--pad-scale)),calc(21cqw * var(--pad-scale)),calc(240px * var(--pad-scale)))}
+.southpaw .right-wing{grid-column:1;grid-row:1}.southpaw .left-wing{grid-column:3;grid-row:1}.southpaw .shaft{grid-column:2;grid-row:1}
+#view-mine .quick button:nth-child(3){font-size:clamp(10px,min(2.95cqh,1.55cqw),16px);white-space:normal;line-height:1.12}
+#view-mine .mine-bar{gap:min(1cqw,12px);max-width:180cqh}
+#view-mine .mine-bar :is(button,a){padding:0 1cqw;font-size:clamp(10px,min(3.3cqh,1.9cqw),16px)}
+@container(max-width:750px){
+ #view-mine .mine-bar{gap:.8cqw}
+ #view-mine .mine-bar :is(button,a){padding:0 .85cqw;font-size:clamp(9px,1.75cqw,12px)}
+ #view-mine #purse{font-size:clamp(10px,1.85cqw,13px);gap:3px}
+ #view-mine #gift-open:before,.mine-bar a svg{display:none}
+}
+@container(max-width:540px){
+ #view-mine .mine-bar :is(#camp-open,#gift-open){white-space:normal;line-height:1.1;max-width:11cqw}
+ #view-mine #purse:before{display:none}
+}
+.mine-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;margin-bottom:12px}
+#mine-prefs select{font-size:12px;padding:5px;margin-top:4px}
+#mine-prefs output{float:right;color:#527665}
+#mine-prefs input{display:block;min-height:30px;margin:0;padding:0;accent-color:#2e735a}
+#mine-map p{font-size:12px;margin:8px 0}
+#map-route{position:relative;height:72px;background:linear-gradient(#9ae2ec,#fff1c4 63%,#74a96c 63% 70%,#635166 70%);border-radius:10px;border:1px solid #272a41;margin:12px 0}
+#map-route b{position:absolute;top:23px;transform:translateX(-50%);color:white;background:#252842;min-width:21px;border-radius:4px;text-align:center;font-size:13px}
+#map-route b.you{top:0;background:none;color:#bf4136}
+#view-mine #map-list button{display:flex;gap:8px;align-items:center;width:100%;background:#eff3e9;color:#305b4a;margin-top:6px;padding:7px 9px;font-size:12px}
+#map-list canvas{width:28px;image-rendering:pixelated}
+#map-list b{margin-left:auto}
+.room-lobby{container-type:inline-size;background:linear-gradient(115deg,#262d49 20%,#222a46d1 72%,#222a4699),url('./mine.svg') right center / cover}
+.room-list{grid-template-columns:repeat(6,1fr)}
+@container(max-width:480px){.room-list{grid-template-columns:repeat(3,1fr)}}
+@container(min-width:790px){.room-list{grid-template-columns:repeat(10,1fr)}}
+#mine-map .dialog-header,#mine-prefs .dialog-header{position:sticky;top:0;background:white;padding:10px 0;z-index:3}
+#view-mine #mine-prefs label{margin-top:5px}
+@media (orientation:landscape) and (max-height:600px) and (min-width:540px){
+ #view-mine :is(#mine-prefs,#mine-map){width:660px;padding:0 14px 12px;max-height:96dvh}
+ #mine-prefs .dialog-header,#mine-map .dialog-header{padding:5px 0}
+ #mine-map p{margin:4px 0}
+ #map-route{height:55px;margin:6px 0}
+ #map-route b:not(.you){top:16px}
+ #map-list,.mine-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px}
+ #view-mine #map-list button{padding:4px 6px;min-height:36px;margin-top:4px;font-size:11px}
+ #mine-prefs>label{display:inline-block;width:48%;margin:0 1% 0 0}
+ .mine-options{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:6px}
+ #mine-prefs select{min-height:32px}
+}

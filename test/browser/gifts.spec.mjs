@@ -51,10 +51,10 @@ test('Admin can generate, budget, pause and hide codes on logout', async ({ page
 
 test('Setup blocks copying stale or truncated Firestore rules', async ({page})=>{
   const current=readFileSync('firestore.rules','utf8');
-  for(const body of [current.replace('XU VUI V8','XU VUI V7'),current.split('// XU VUI V8 END')[0]]){
+  for(const body of [current.replace('XU VUI V9','XU VUI V7'),current.split('// XU VUI V9 END')[0]]){
     await page.route('**/firestore.rules*',r=>r.fulfill({body}));
     await page.goto('/public/setup-firestore.html');
-    await expect(page.locator('#setup-status')).toContainText('Chưa tải đủ bản V8');
+    await expect(page.locator('#setup-status')).toContainText('Chưa tải đủ bản V9');
     await expect(page.locator('#copy-rules')).toBeDisabled();
     await expect(page.locator('#rules-text')).toHaveValue('');
     await page.unroute('**/firestore.rules*');

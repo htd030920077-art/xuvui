@@ -2,20 +2,20 @@ const button = document.getElementById('copy-rules'),
   text = document.getElementById('rules-text'),
   status = document.getElementById('setup-status');
 try {
-  const response = await fetch(new URL('../firestore.rules?v=8', import.meta.url), { cache: 'no-store' });
+  const response = await fetch(new URL('../firestore.rules?v=9', import.meta.url), { cache: 'no-store' });
   if (!response.ok) throw new Error();
   const rules = await response.text();
-  if (!rules.startsWith("rules_version = '2';\n// XU VUI V8") ||
-      !rules.trimEnd().endsWith('// XU VUI V8 END') ||
-      !rules.includes('match /mineGifts/{code}') || !rules.includes('match /chickenFarms/{uid}'))
+  if (!rules.startsWith("rules_version = '2';\n// XU VUI V9") ||
+      !rules.trimEnd().endsWith('// XU VUI V9 END') ||
+      !rules.includes('match /mineRooms/{r}') || !rules.includes('match /mineGifts/{code}') || !rules.includes('match /chickenFarms/{uid}'))
     throw new Error();
   text.value = rules;
-  status.textContent = 'Đã tải V8 · ' + rules.trimEnd().split('\n').length + ' dòng. Bạn vẫn cần đăng Rules trên Firebase.';
+  status.textContent = 'Đã tải V9 · ' + rules.trimEnd().split('\n').length + ' dòng. Bạn vẫn cần đăng Rules trên Firebase.';
   button.disabled = false;
   button.textContent = 'Sao chép toàn bộ Rules';
 } catch {
   status.textContent =
-    'Chưa tải đủ bản V8. Đừng dán bản cũ. Chờ GitHub Pages cập nhật rồi tải lại.';
+    'Chưa tải đủ bản V9. Đừng dán bản cũ. Chờ GitHub Pages cập nhật rồi tải lại.';
 }
 button.onclick = async () => {
   try {

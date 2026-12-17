@@ -97,7 +97,12 @@ test('Firestore game rules enforce farm and wallet on the server',async t=>{
       await assertFails(sdk.getDoc(sdk.doc(b.db,'miners','minerA')));
       await assertFails(sdk.updateDoc(ref,{coins:999,op:'bank',arg:999}));
       await seed('minerA',{coins:40000});await seed('minerB',{coins:2000});
-      const act=async(op,k)=>A.act(await read(),op,k);
+      const round=await A.enter(1);await B.enter(1);
+      const act=async(op,k)=>A.act({round},op,k);
+      await A.position(await read(),{x:3,y:-1,face:1,round});
+      await assert.rejects(A.enter(31));
+      await assertFails(sdk.updateDoc(ref,{starter:100}));
+
       await act('bank',35000);await act('pick',1);await act('pick',2);await act('slot',0);
       await act('buy',11);await act('wear',11);await act('buy',10);await act('use',10);
       for(let i=0;i<3;i++){await new Promise(r=>setTimeout(r,300));await act('dig',i)}
@@ -123,13 +128,85 @@ test('Firestore game rules enforce farm and wallet on the server',async t=>{
       await env.withSecurityRulesDisabled(async ctx=>sdk.updateDoc(sdk.doc(ctx.firestore(),'minerTrades',swap),{at:sdk.Timestamp.fromMillis(Date.now()-11000)}));
       await B.respond(swap,'done');
       assert.deepEqual((await read()).bag,{'11':1});
-      const {ore}=await import('../public/mine-core.js');
-      const before=await read(),dug={};let final;
-      for(let i=0;i<1080;i++){const t=ore(before.seed,i);if(t===5&&final===undefined)final=i;else if(t>=0)dug[i]=true;}
-      await env.withSecurityRulesDisabled(async ctx=>sdk.updateDoc(sdk.doc(ctx.firestore(),'miners','minerA'),{dug,last:sdk.Timestamp.fromMillis(Date.now()-20000)}));
-      await act('dig',final);const after=await read();
-      assert.equal(after.round,2);assert.equal(after.coins,before.coins+20);assert.deepEqual(after.bag,{'11':1,'5':1});
+      await act('torch',0);
+      assert.equal((await read()).starter,19);
+      await assert.rejects(act('torch',0));
+      await assert.rejects(act('dig',6760));
+      await assert.rejects(act('dig',800));
+      const race=await Promise.allSettled([act('dig',9),B.act({round},'dig',9)]);
+      assert.equal(race.filter(r=>r.status==='fulfilled').length,1);
+      const layer=sdk.doc(a.db,'mineRooms/1/layers/0');
+      assert.deepEqual((await sdk.getDoc(layer)).data().torches,{0:true});
+      await assertFails(sdk.updateDoc(layer,{'dug.20':true}));
+      await A.enter(30);
+      assert.equal((await read()).starter,19);
+      await assertFails(sdk.getDoc(layer));
+      await act('dig',0);
+      await A.leave();
+      await assert.rejects(act('dig',1));
+      await env.withSecurityRulesDisabled(async ctx=>{
+        const members=Object.fromEntries(Array.from({length:20},(_,i)=>['user'+i,sdk.Timestamp.now()]));
+        await sdk.setDoc(sdk.doc(ctx.firestore(),'mineRooms/25'),{members,remove:''});
+      });
+      await assert.rejects(A.enter(25),/đã đầy/);
+      await env.withSecurityRulesDisabled(async ctx=>sdk.updateDoc(sdk.doc(ctx.firestore(),'mineRooms/25'),{'members.user2':sdk.Timestamp.fromMillis(Date.now()-100000)}));
+      await A.enter(25);
+      assert.equal(Object.keys((await sdk.getDoc(sdk.doc(a.db,'mineRooms/25'))).data().members).length,20);
+      await A.leave();await B.leave();
       await assertFails(sdk.updateDoc(ref,{op:'dig',arg:0,'bag.5':500,'dug.0':true,last:sdk.serverTimestamp()}));
+    });
+    await t.test('Live room, last seat race, migration and final-block reward',async()=>{
+      const {mineStore}=await import('../public/mine-store.js');
+      const {ore,seedFor}=await import('../public/mine-core.js');
+      const a=await farm('minerA'), b=await farm('minerB');
+      const A=mineStore(a.api.mine),B=mineStore(b.api.mine);
+      const id='29', room=sdk.doc(a.db,'mineRooms',id);
+      const me=sdk.doc(a.db,'miners','minerA');
+      const read=async()=> (await sdk.getDoc(me)).data();
+      await env.withSecurityRulesDisabled(async ctx=>{
+        const db=ctx.firestore();
+        const members=Object.fromEntries(Array.from({length:19},(_,i)=>['busy'+i,sdk.Timestamp.now()]));
+        await sdk.setDoc(sdk.doc(db,room.path),{members,remove:''});
+        await sdk.updateDoc(sdk.doc(db,me.path),{starter:sdk.deleteField(),session:sdk.deleteField(),room:sdk.deleteField(),dug:{56:true}});
+      });
+      const race=await Promise.allSettled([A.enter(29),B.enter(29)]);
+      assert.equal(race.filter(r=>r.status==='fulfilled').length,1);
+      assert.equal(Object.keys((await sdk.getDoc(room)).data().members).length,20);
+      await A.leave();await B.leave();
+      const round=await A.enter(18);
+      assert.equal((await read()).starter,20);
+      await B.enter(18);
+      const events=[];
+      let error;
+      const stop=A.listen(data=>events.push(data),e=>{error=e});
+      try{
+        await B.position({name:'Mây'},{x:7,y:-1,face:-1,round});
+        await B.act({round},'dig',7);
+        for(let i=0;i<50&&!events.some(e=>e.peers.some(p=>p.x===7)&&e.layers.some(l=>l.dug[7]));i++)await new Promise(r=>setTimeout(r,40));
+        if(error)throw error;
+        assert.ok(events.some(e=>e.peers.some(p=>p.x===7)&&e.layers.some(l=>l.dug[7])));
+        await A.act({round},'dig',8);
+        await assert.rejects(A.act({round:round-1},'dig',9));
+      }finally{stop()}
+      const seed=seedFor(18,round),dug={};let last;
+      for(let i=6240;i<6760;i++){
+        const type=ore(seed,i);
+        if(type===5&&last===undefined)last=i;else if(type>=0)dug[i]=true;
+      }
+      await env.withSecurityRulesDisabled(async ctx=>{
+        const db=ctx.firestore(),at=sdk.Timestamp.fromMillis(Date.now()-30000);
+        await sdk.updateDoc(sdk.doc(db,me.path),{last:at,starter:0,'bag.6':1});
+        await sdk.setDoc(sdk.doc(db,'mineRooms/18/layers/12'),{round,dug,torches:{},i:6240,at,by:'minerB'});
+        await sdk.setDoc(sdk.doc(db,'mineRooms/18/progress/complete'),{round,done:Object.fromEntries(Array.from({length:12},(_,i)=>[i,true])),at,b:'11'});
+      });
+      const before=await read();
+      await A.act({round},'dig',last);
+      assert.equal((await read()).coins,before.coins+20);
+      assert.equal((await read()).bag[5],(before.bag[5]||0)+1);
+      await A.act({round},'torch',last);
+      assert.equal((await read()).bag[6],undefined);
+      await assert.rejects(A.act({round},'torch',7));
+      await A.leave();await B.leave();
     });
     await t.test('Only admin creates gift codes, unique claims, atomic budget and pause',async()=>{
       const {mineStore}=await import('../public/mine-store.js');
@@ -190,7 +267,7 @@ test('Firestore game rules enforce farm and wallet on the server',async t=>{
       await assertFails(sdk.updateDoc(me,{op:'slot',arg:0,slots:21,coins:25000}));
       for(const k of [6,7,8,9,10]){
         await A.act({},'buy',k);
-        await A.act({},'use',k);
+        if(k>6)await A.act({},'use',k);else await assert.rejects(A.act({},'use',6));
       }
       await A.act({},'buy',11);await A.act({},'wear',11);
       const offer={a:'farmer-new',b:'second-new',members:['farmer-new','second-new'],from:'Hoa Đào',to:'Sơn',give:'11',want:'-',amount:300,status:'open',at:sdk.serverTimestamp()};
