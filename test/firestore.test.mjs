@@ -176,18 +176,22 @@ test('Firestore game rules enforce farm and wallet on the server',async t=>{
       const round=await A.enter(18);
       assert.equal((await read()).starter,20);
       await B.enter(18);
-      const events=[];
-      let error;
-      const stop=A.listen(data=>events.push(data),e=>{error=e});
+      // Emulator snapshots can arrive in any order, especially on a shared CI worker.
+      let stop,timeout;
+      const seen=new Promise((resolve,reject)=>{
+        timeout=setTimeout(()=>reject(new Error('Timed out waiting for the shared layer and peer position')),12000);
+        stop=A.listen(({peers,layers})=>{
+          if(peers.some(p=>p.x===7)&&layers.some(l=>l.dug[7]))resolve();
+        },reject);
+      });
       try{
-        await B.position({name:'Mây'},{x:7,y:-1,face:-1,round});
-        await B.act({round},'dig',7);
-        for(let i=0;i<50&&!events.some(e=>e.peers.some(p=>p.x===7)&&e.layers.some(l=>l.dug[7]));i++)await new Promise(r=>setTimeout(r,40));
-        if(error)throw error;
-        assert.ok(events.some(e=>e.peers.some(p=>p.x===7)&&e.layers.some(l=>l.dug[7])));
+        await Promise.all([seen,(async()=>{
+          await B.position({name:'Mây'},{x:7,y:-1,face:-1,round});
+          await B.act({round},'dig',7);
+        })()]);
         await A.act({round},'dig',8);
         await assert.rejects(A.act({round:round-1},'dig',9));
-      }finally{stop()}
+      }finally{clearTimeout(timeout);stop()}
       const seed=seedFor(18,round),dug={};let last;
       for(let i=6240;i<6760;i++){
         const type=ore(seed,i);
