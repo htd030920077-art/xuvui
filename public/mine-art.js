@@ -1,5 +1,5 @@
-import { colors, ore, empty, tier } from './mine-core.js?v=9';
-import { distance, cell } from './mine-world.js?v=9';
+import { colors, ore, revealed, tier } from './mine-core.js?v=10';
+import { distance, cell } from './mine-world.js?v=10';
 const dark = '#201c36',
   light = '#fff4d3',
   metal = ['#bc774a', '#d6ddea', '#43e8f4'],
@@ -299,7 +299,7 @@ export function draw(c, { w, p, clock: t, job, fx, lights }, top, left, peers, d
     for (let x = Math.floor(left); x < Math.ceil(left + 9); x++) {
       const a = { x, y },
         i = cell(x, y),
-        dug = empty(p, i),
+        dug = revealed(p, i),
         d = distance(w, a);
       const exposed =
         y === 0 ||
@@ -419,6 +419,8 @@ export function draw(c, { w, p, clock: t, job, fx, lights }, top, left, peers, d
     }
   for (const m of w.mobs) {
     if (m.hp <= 0 || m.y < top || m.y >= top + 8) continue;
+    const at = cell(m.x, m.y);
+    if (m.y >= 0 && !revealed(p, at)) continue;
     if (!lights[cell(m.x, m.y)] && distance(w, m) > 4) continue;
     const v = (m.travel || 0) / 0.16;
     const x = (m.x - v * (m.dx || 0)) * 48,

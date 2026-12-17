@@ -1,3 +1,4 @@
+import { community } from './mine-social.js?v=10';
 import {
   start,
   epoch,
@@ -14,11 +15,11 @@ import {
   cost,
   validName,
   times,
-  validChat,
-} from './mine-core.js?v=9';
-import { mineStore } from './mine-store.js?v=9';
-import { world, monsters } from './mine-world.js?v=9';
-import { draw, icon, shops, npcs } from './mine-art.js?v=9';
+  revealed,
+} from './mine-core.js?v=10';
+import { mineStore } from './mine-store.js?v=10';
+import { world, monsters } from './mine-world.js?v=10';
+import { draw, icon, shops, npcs } from './mine-art.js?v=10';
 
 const fmt = (n) => n.toLocaleString('vi-VN');
 const el = (tag, text) => {
@@ -45,7 +46,7 @@ export function mountMine(root, cloud, login, refresh, signed) {
  <strong id="room-no"></strong><time id="mine-clock" title="Thời gian đến khi làm mới mỏ"></time><b id="purse"></b>
  <button id="map-open">Bản đồ</button><button id="preferences" aria-label="Cài đặt">⚙</button>
  <button id="gift-open">Giftcode</button>
- <button id="camp-open">Trại & chat</button>
+ <button id="community-open">Cộng đồng</button><button id="camp-open">Trại</button>
  <button id="expand-screen" aria-label="Bật hoặc tắt toàn màn hình">⛶</button>
  </header>
  <div class="console">
@@ -72,13 +73,14 @@ export function mountMine(root, cloud, login, refresh, signed) {
  <label>Đồ họa<select name="detail"><option value="full">Chi tiết</option><option value="low">Tiết kiệm</option></select></label>
  <label>Âm thanh<select name="audio"><option value="off">Tắt</option><option value="on">Bật</option></select></label>
  <label>Âm lượng <output></output><input type="range" name="volume" min="0" max="100"></label>
- </div><button id="change-room">Đổi máy chủ</button></dialog>
+ </div></dialog>
  <dialog id="mine-map"><div class="dialog-header"><h2>Bản đồ trại</h2><button class="close" aria-label="Đóng bản đồ">×</button></div>
  <p id="map-info"></p><div id="map-route"></div><p>Chọn một quầy để xem chỉ đường trong mỏ.</p><div id="map-list"></div></dialog>
+ <dialog id="social"></dialog>
  <dialog id="camp"><div class="dialog-header"><h2>Trại thợ mỏ</h2><button id="camp-close" class="close" aria-label="Đóng trại">×</button></div>
- <div class="mine-side"><div class="booth"><div id="npc-menu"></div><div id="equipment"></div><button id="mine-sound" aria-pressed="false">Âm thanh · Tắt</button><div id="trade-alert" hidden></div></div>
- <div class="booth"><h2>Trò chuyện chung</h2><div id="chats"></div>
- <p id="chat-status" role="status"></p><form id="chat-form"><input required maxlength="100" aria-label="Tin nhắn" placeholder="Tối đa 100 ký tự"><button>Gửi</button></form></div>
+ <div class="mine-side"><div class="booth"><div id="npc-menu"></div><div id="equipment"></div><button id="mine-sound" aria-pressed="false">Âm thanh · Tắt</button></div>
+ <p id="chat-status" role="status"></p>
+ <details class="booth"><summary>Quặng hiếm</summary><p>Vàng từ tầng 130 · Kim cương từ tầng 150 · Rainbow từ tầng 162. Mỗi lượt mỏ có thể có tối đa một Rainbow, bán được 3.000 xu. Chỉ những vách đã đào tới mới lộ quặng.</p></details>
  <details class="booth"><summary>Cách chơi &amp; sinh tồn</summary>
  <p>Kéo nút tròn hoặc dùng phím mũi tên để đi. Nhấn bốn nút đào, W A S D hoặc chạm ô viền vàng để phá khối. Ánh sáng yếu dần theo độ sâu và khi rẽ ngang. Mỗi người nhận một lần 20 đuốc. Đuốc đã đặt không thu hồi được. Ánh sáng dừng ở vách đá. Chạm quái hoặc nhấn Đánh (phím cách) khi đứng sát. Nhấn Về shop để về trại an toàn. Chạm NPC để mua hoặc bán.</p>
  <p>Người phá khối cuối cùng trong 6.500 khối nhận 20 xu. Mỗi 20 phút, cả phòng trở về mặt đất. Đuốc đã đặt biến mất, balo được giữ lại. Tầng 170 không thể đào. Hang trống không tính. Quặng quý nằm sâu hơn. Đá bán theo nhóm 3, phần lẻ vẫn nằm trong balo.</p>
@@ -100,7 +102,6 @@ export function mountMine(root, cloud, login, refresh, signed) {
     busy = false,
     closed = false,
     offers = [],
-    messages = [],
     stops = [],
     frame,
     top = -4,
@@ -117,7 +118,6 @@ export function mountMine(root, cloud, login, refresh, signed) {
     layers = [],
     members = {},
     peers = [],
-    stopLobby,
     entering = false,
     left = 0,
     target = null,
@@ -174,12 +174,11 @@ export function mountMine(root, cloud, login, refresh, signed) {
       return null;
     }
   };
-  let maps = read()?.maps || {};
+
   const save = (w) => {
     if (!closed)
       try {
-        if (!store && room) maps[room] = { round: p.round, dug: p.dug, torches: p.torches };
-        localStorage.setItem(key(), JSON.stringify(store ? { w } : { w, p, maps }));
+        localStorage.setItem(key(), JSON.stringify(store ? { w } : { w, p }));
       } catch {
         notify('Không lưu được trên thiết bị này.');
       }
@@ -191,6 +190,7 @@ export function mountMine(root, cloud, login, refresh, signed) {
   function report(e) {
     if (closed) return;
     if (panel.open) err.textContent = failure(e);
+    else if (social?.visible) $('#social-status').textContent = failure(e);
     else if ($('#camp').open) $('#chat-status').textContent = failure(e);
     else notify(failure(e));
   }
@@ -208,12 +208,11 @@ export function mountMine(root, cloud, login, refresh, signed) {
   }
   function preview(reason) {
     if (store) {
-      stopLobby?.();
       stops.splice(0).forEach((stop) => stop());
     }
 
     store = null;
-    maps = read()?.maps || {};
+
     $('#mode').replaceChildren(el('span', reason + ' Chơi thử trên máy · xu thử không rút được. '));
     if (!signed && !cloud) $('#mode').append(button('Đăng nhập Google', login));
     setPlayer(read()?.p);
@@ -253,7 +252,7 @@ export function mountMine(root, cloud, login, refresh, signed) {
         } catch (e) {
           message.textContent = failure(e);
           if (store && e.code === 'permission-denied') {
-            message.textContent = 'Chưa tạo được tài khoản mỏ. Chủ trang cần đăng Firestore Rules V9. ';
+            message.textContent = 'Chưa tạo được tài khoản mỏ. Chủ trang cần đăng Firestore Rules V10. ';
             message.append(button('Chơi thử ngoại tuyến', () => preview('Chưa kết nối mỏ chung.')));
           }
         }
@@ -266,8 +265,9 @@ export function mountMine(root, cloud, login, refresh, signed) {
       if (!game && !read()?.p) save(null);
     } else {
       profile = next;
-      if (game && next.session !== store.session)
+      if (game && !entering && next.session !== store.session)
         return disconnect('Tài khoản đã vào mỏ trên thiết bị khác.');
+      if (game && entering) return;
       p = game ? { ...profile, ...board } : profile;
     }
     if (game) {
@@ -275,114 +275,86 @@ export function mountMine(root, cloud, login, refresh, signed) {
       if (panel.open && shop !== 4 && shop !== 6) show(shop);
       return;
     }
-    if (!loading.querySelector('.room-list')) lobby();
+    if (!entering) visit(store?.uid || 'local');
   }
-  function lobby() {
-    loading.className = 'room-lobby';
-    loading.hidden = false;
-    loading.innerHTML =
-      '<div class="room-title"><div><small>THẾ GIỚI MỞ · 40 × 170</small><h2>Chọn máy chủ</h2></div><b>↻ 20 phút</b></div><p></p><section class="room-list"></section><div role="status"></div>';
-    loading.querySelector('p').textContent = store
-      ? 'Tối đa 20 thợ mỏ mỗi phòng. Mỏ làm mới vào phút 00, 20 và 40.'
-      : 'Chơi thử một mình · 30 bản đồ riêng trên máy này. Đăng nhập để gặp người khác.';
-    const msg = loading.querySelector('[role=status]');
-    const buttons = Array.from({ length: 30 }, (_, index) => {
-      const id = String(index + 1);
-      const btn = button('', async () => {
-        if (entering) return;
-        entering = true;
-        msg.textContent = 'Đang vào máy chủ ' + id + '…';
-        try {
-          const round = store ? await store.enter(id) : epoch(Date.now());
-          if (closed) {
-            await store?.leave();
-            return;
-          }
-          stopLobby?.();
-          room = id;
-          const saved = read();
-          const old = store ? null : saved?.p;
-          board = terrain(
-            room,
-            round,
-            old?.room === room ? [old] : [saved?.maps?.[room]].filter(Boolean),
-          );
-          p = { ...(store ? profile : p), ...board };
-          play(saved?.w);
-        } catch (e) {
-          msg.textContent =
-            e.code === 'permission-denied' ? 'Cần đăng Firestore Rules V9 để vào mỏ chung.' : failure(e);
-        } finally {
-          entering = false;
-        }
-      });
-      btn.disabled = !!store;
-      btn.append(
-        el('strong', 'Mỏ ' + id.padStart(2, '0')),
-        el('small', store ? 'Đang tải' : 'Chơi thử'),
-      );
-      loading.querySelector('.room-list').append(btn);
-      return btn;
-    });
-    if (store) {
-      let all = {};
-      const paint = () =>
-        buttons.forEach((b, i) => {
-          const active = store.active(all[i + 1] || {});
-          b.disabled = active.length >= 20 && !active.includes(cloud.uid);
-          b.lastChild.textContent = b.disabled ? 'Đã đầy' : active.length + '/20';
-        });
-      let timer;
-      const stop = store.directory(
-        (data) => {
-          all = data;
-          paint();
-          timer ??= setInterval(paint, 5000);
-        },
-        (e) => {
-          msg.textContent =
-            e.code === 'permission-denied'
-              ? 'Chưa thể vào máy chủ. Cần đăng Firestore Rules V9 trên Firebase.'
-              : failure(e);
-          msg.append(
-            button('Chơi thử ngoại tuyến', () => {
-              stopLobby?.();
-              loading.replaceChildren();
-              preview('Chưa kết nối mỏ chung.');
-            }),
-          );
-        },
-      );
-      stopLobby = () => {
-        stop();
-        clearInterval(timer);
-      };
-    }
-  }
-  function disconnect(reason) {
-    if (closed || !game) return;
-    exitRoom();
-    loading.querySelector('[role=status]').textContent = reason;
-  }
-  function exitRoom() {
+  let social,
+    started = false;
+  function stopPlay() {
     pause();
     cancelAnimationFrame(frame);
     roomStops.splice(0).forEach((stop) => stop());
+    social?.destroy();
+    social = null;
     for (const d of root.querySelectorAll('dialog[open]')) d.close();
     document.body.classList.remove('in-pit');
     root.classList.remove('playing');
     grid.hidden = true;
+    loading.hidden = false;
     root.insertBefore($('#mode'), loading);
     game = null;
     room = '';
     peers = [];
+    members = {};
+    layers = [];
     target = null;
     lastPosition = '';
-    store?.leave().catch(() => {});
-    lobby();
+    offers = [];
+    pending.clear();
+  }
+  async function visit(id) {
+    if (closed || entering || game?.view.pending) return;
+    entering = true;
+    const before = room;
+    if (!game) {
+      loading.className = 'booth miner-name';
+      loading.textContent = 'Đang mở mỏ riêng…';
+    }
+    try {
+      const round = store ? await store.enter(id) : epoch(Date.now());
+      if (closed) {
+        await store?.leave();
+        return;
+      }
+      const previous = read();
+      if (game) stopPlay();
+      room = id;
+      const base = store ? store.base : (previous?.p?.base ?? p.seed);
+      const old = previous?.p;
+      board = terrain(room, round, old?.room === room ? [old] : [], base);
+      p = { ...(store ? profile : p), base, ...board };
+      play(previous?.w);
+    } catch (e) {
+      if (closed) return;
+      if (before && game) throw e;
+      loading.replaceChildren(
+        el(
+          'p',
+          e.code === 'permission-denied'
+            ? 'Chưa vào được mỏ. Chủ trang cần đăng Firestore Rules V10.'
+            : failure(e),
+        ),
+        button('Thử lại', () => visit(store?.uid || 'local')),
+        button('Chơi thử ngoại tuyến', () => preview('Chưa kết nối mỏ.')),
+      );
+    } finally {
+      entering = false;
+    }
+  }
+  function disconnect(reason) {
+    if (closed || !game || entering) return;
+    const guest = store && room !== store.uid;
+    stopPlay();
+    if (guest) {
+      visit(store.uid);
+      return;
+    }
+    loading.replaceChildren(
+      el('p', reason),
+      button('Vào lại mỏ riêng', () => visit(store.uid)),
+    );
   }
   function sync(round) {
-    board = terrain(room, round, layers);
+    board = terrain(room, round, layers, store.base);
     p = { ...profile, ...board };
     game.update(p);
   }
@@ -400,7 +372,7 @@ export function mountMine(root, cloud, login, refresh, signed) {
         login();
       };
     $('.mine-side').prepend($('#mode'));
-    $('#camp-open').title = 'Shop, chat, trao đổi và hướng dẫn';
+    $('#camp-open').title = 'Cửa hàng và hướng dẫn';
     game = world(p, saved, save, notify, change);
     until = 0;
     if (!audio && opts.audio === 'on') sound.click();
@@ -412,6 +384,13 @@ export function mountMine(root, cloud, login, refresh, signed) {
           (data) => {
             if (!game || closed) return;
             members = data.members;
+            if (
+              !entering &&
+              room !== store.uid &&
+              Object.keys(members).length &&
+              !store.active(members).includes(room)
+            )
+              return disconnect('Chủ mỏ đã rời đi.');
             const previous = peers;
             const locations = new Map();
             for (const a of data.peers) {
@@ -443,18 +422,24 @@ export function mountMine(root, cloud, login, refresh, signed) {
           },
           (e) => disconnect('Mất kết nối phòng. ' + failure(e)),
         ),
-        store.messages((ms) => {
-          messages = ms;
-          chat();
-        }, report),
-        store.offers((ts) => {
-          offers = ts;
-          renderDeals();
-        }, report),
       );
-    } else {
-      $('#chats').textContent = 'Cần đăng nhập và kết nối Firestore để trò chuyện.';
-      $('#chat-form').hidden = true;
+    }
+    social = community(root, store, {
+      player: () => p,
+      isHost: () => !store || room === store.uid,
+      visit,
+      notify,
+      login: !signed && !cloud ? login : null,
+      trade: (name) => show(4, name),
+      updateDeals: (ts) => {
+        offers = ts;
+        renderDeals();
+      },
+    });
+    if (!started) {
+      const tab = location.hash.split('?')[1];
+      if (tab === 'friends' || tab === 'hall') social.open(tab);
+      started = true;
     }
     frame = requestAnimationFrame(loop);
   }
@@ -485,31 +470,9 @@ export function mountMine(root, cloud, login, refresh, signed) {
       } else err.textContent = 'Đã cập nhật.';
     });
   }
-  function chat() {
-    const c = $('#chats');
-    c.replaceChildren();
-    for (const m of messages) {
-      const r = el('p');
-      r.append(el('b', m.name + ' '), document.createTextNode(m.text));
-      c.append(r);
-    }
-    if (!messages.length) c.append(el('p', 'Hãy mở đầu cuộc trò chuyện!'));
-    c.scrollTop = c.scrollHeight;
-  }
-  $('#chat-form').onsubmit = (e) => {
-    e.preventDefault();
-    const input = $('#chat-form input'),
-      text = input.value.trim().normalize('NFC');
-    if (!validChat(text)) return report(Error('Chỉ gửi chữ, số và dấu câu đơn giản. Không gửi link.'));
-    run(async () => {
-      await store.send(p.name, text);
-      $('#chat-status').textContent = '';
-      input.value = '';
-    });
-  };
   const pending = new Set();
   function respond(id, status) {
-    if (pending.has(id) && status !== 'cancel') return;
+    if (!social?.inside || (pending.has(id) && status !== 'cancel')) return;
     pending.add(id);
     store
       .respond(id, status)
@@ -522,11 +485,10 @@ export function mountMine(root, cloud, login, refresh, signed) {
   }
   function renderDeals() {
     if (closed) return;
-    $('#camp-open').textContent = offers.length ? '☰ Trại (' + offers.length + ')' : 'Trại & chat';
-    $('#npc-menu').lastChild.textContent = 'Đổi đồ' + (offers.length ? ' (' + offers.length + ')' : '');
+    $('#trade-open').textContent = offers.length ? 'Trao đổi (' + offers.length + ')' : 'Trao đổi';
     const alert = $('#trade-alert');
     alert.replaceChildren();
-    alert.hidden = !offers.length;
+    alert.hidden = !offers.some((t) => t.status === 'waiting');
     for (const t of offers) {
       if (t.status === 'waiting') {
         const timer = el('span');
@@ -537,7 +499,7 @@ export function mountMine(root, cloud, login, refresh, signed) {
         );
       }
     }
-    alert.append(button('Trao đổi (' + offers.length + ')', () => show(4)));
+
     const list = $('#deals');
     if (!list) return;
     list.replaceChildren();
@@ -561,11 +523,9 @@ export function mountMine(root, cloud, login, refresh, signed) {
   function timers() {
     for (const t of offers)
       if (t.status === 'waiting') {
-        const left = Math.ceil((t.at.toMillis() + 10000 - Date.now()) / 1000),
+        const left = Math.ceil((t.at.toMillis() + 10000 - time()) / 1000),
           timer = $('#deal-' + t.id);
         const quick = $('#quick-' + t.id);
-        if (t === offers.find((a) => a.status === 'waiting'))
-          $('#camp-open').textContent = left > 0 ? 'Đổi đồ · ' + left + 's' : 'Trao đổi';
         if (quick) quick.textContent = left > 0 ? left + ' giây ' : 'Đang chờ hoàn tất ';
         if (left <= 0 && !pending.has(t.id)) respond(t.id, 'done');
         if (timer) {
@@ -580,7 +540,7 @@ export function mountMine(root, cloud, login, refresh, signed) {
         }
       }
   }
-  function trade() {
+  function trade(recipient) {
     if (!store) {
       body.append(el('p', 'Đăng nhập Google và kết nối Firestore để trao đổi với người chơi khác.'));
       return;
@@ -599,6 +559,7 @@ export function mountMine(root, cloud, login, refresh, signed) {
       give = el('select'),
       want = el('select'),
       amount = el('input');
+    user.value = recipient;
     user.placeholder = 'Tên thợ mỏ nhận đề nghị';
     user.maxLength = 15;
     want.add(new Option('Xu trong mỏ', '-'));
@@ -650,7 +611,14 @@ export function mountMine(root, cloud, login, refresh, signed) {
     const n = tier(k);
     return '+' + [0, 1, 1.5, 4][n] + '% tốc độ · đủ bộ +' + [0, 7, 15, 30][n] + '% máu';
   }
-  function show(i) {
+  function show(i, recipient = '') {
+    if (i === 4 && !social?.inside) {
+      panel.close();
+      menu.close();
+      release();
+      social?.open('hall');
+      return;
+    }
     if (!game || game.view.pending) return;
     release();
     menu.close();
@@ -663,7 +631,7 @@ export function mountMine(root, cloud, login, refresh, signed) {
       ' · ' +
       fmt(p.coins) +
       ' xu';
-    if (i < 5 && game.view.w.y === -1) {
+    if (i < 4 && game.view.w.y === -1) {
       const tabs = el('div');
       tabs.className = 'mine-tabs';
       shops.forEach((name, index) => {
@@ -730,7 +698,7 @@ export function mountMine(root, cloud, login, refresh, signed) {
           k >= 11 && p.bag[k] ? '' : fmt(prices[k]) + ' xu',
           () => action('buy', k),
         );
-    } else if (i === 4) trade();
+    } else if (i === 4) trade(recipient);
     else {
       const used = Object.keys(p.bag).length;
       body.append(el('p', used + '/' + p.slots + ' ô · cùng loại xếp chung · tối đa 20 ô'));
@@ -827,8 +795,9 @@ export function mountMine(root, cloud, login, refresh, signed) {
     settings.showModal();
   };
   $('#mine-prefs .close').onclick = () => settings.close();
-  $('#change-room').onclick = () => {
-    if (!game.view.pending && !busy) exitRoom();
+  $('#community-open').onclick = (e) => {
+    release();
+    social.open(e.currentTarget.dataset.tab || 'hall');
   };
   const map = $('#mine-map');
   $('#mine-map .close').onclick = () => map.close();
@@ -945,6 +914,7 @@ export function mountMine(root, cloud, login, refresh, signed) {
   function keydown(e) {
     if (
       !game ||
+      social?.visible ||
       panel.open ||
       map.open ||
       settings.open ||
@@ -984,7 +954,8 @@ export function mountMine(root, cloud, login, refresh, signed) {
         return booth(shop);
       }
     }
-    if (w.mobs.some((m) => m.x === x && m.y === y && m.hp > 0)) return game.attack();
+    if (w.mobs.some((m) => m.x === x && m.y === y && m.hp > 0 && revealed(p, y * 40 + x)))
+      return game.attack();
     game.dig(x, y);
   };
   function openCamp() {
@@ -1052,6 +1023,7 @@ export function mountMine(root, cloud, login, refresh, signed) {
   function loop(now) {
     if (closed || !game) return;
     frame = requestAnimationFrame(loop);
+    if (entering) return;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     if (document.hidden) return;
@@ -1060,13 +1032,14 @@ export function mountMine(root, cloud, login, refresh, signed) {
     if (round !== p.round) {
       release();
       if (store) sync(round);
-      else setPlayer({ ...p, ...terrain(room, round) });
+      else setPlayer({ ...p, ...terrain(room, round, [], p.base) });
       target = null;
       map.close();
       tone(390, 780, 0.24);
       save(game.view.w);
     }
     if (
+      !social?.visible &&
       !map.open &&
       !settings.open &&
       !panel.open &&
@@ -1084,11 +1057,11 @@ export function mountMine(root, cloud, login, refresh, signed) {
     if (now - lastPaint + 0.1 < step) return;
     lastPaint = now - (Math.max(0, now - lastPaint) % step);
     const { w, job, pending } = game.view;
-    if (settings.open) $('#change-room').disabled = pending || busy;
+
     const f = (w.travel || 0) / 0.21;
     left = Math.round(48 * Math.max(0, Math.min(31, w.x - 4 - f * (w.dx || 0)))) / 48;
     top = Math.round(48 * Math.max(-4, Math.min(162, w.y - 3 - f * (w.dy || 0)))) / 48;
-    if (store && now - lastSent > 650) {
+    if (store && !entering && now - lastSent > 650) {
       const pos = [w.x, w.y, w.face, w.round].join();
       if (lastPosition !== pos || now - lastSent > 40000) {
         lastPosition = pos;
@@ -1135,7 +1108,16 @@ export function mountMine(root, cloud, login, refresh, signed) {
       '↻ ' + String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'),
     );
     $('#mine-clock').classList.toggle('urgent', sec <= 30);
-    set($('#room-no'), 'Mỏ ' + room + (store ? ' · ' + store.active(members).length + '/20' : ''));
+    const count = store ? store.active(members).length : 1;
+    set(
+      $('#room-no'),
+      store && room !== store.uid
+        ? 'Mỏ bạn · ' + count + '/5'
+        : count > 1
+          ? 'Nhóm · ' + count + '/5'
+          : 'Mỏ riêng',
+    );
+    $('#room-no').title = store && room !== store.uid ? 'Mỏ của ' + store.host : 'Mỏ của bạn';
     set($('#purse'), fmt(p.coins) + (store ? ' xu mỏ' : ' xu thử'));
     set($('.depth span'), (w.y < 0 ? 'Trại' : 'Tầng ' + (w.y + 1) + '/170') + ' · Ô ' + (w.x + 1));
     set(
@@ -1144,7 +1126,9 @@ export function mountMine(root, cloud, login, refresh, signed) {
     );
     const torchButton = $('.quick button:nth-child(3)');
     set(torchButton, 'Đặt đuốc ×' + stock(p));
-    const m = w.mobs.find((m) => m.hp > 0 && Math.hypot(w.x - m.x, w.y - m.y) <= 2);
+    const m = w.mobs.find(
+      (m) => m.hp > 0 && Math.hypot(w.x - m.x, w.y - m.y) <= 2 && revealed(p, m.y * 40 + m.x),
+    );
     set(
       $('#mine-msg'),
       pending
@@ -1202,7 +1186,7 @@ export function mountMine(root, cloud, login, refresh, signed) {
     audio = null;
     closed = true;
     cancelAnimationFrame(frame);
-    stopLobby?.();
+    social?.destroy();
     roomStops.splice(0).forEach((stop) => stop());
     store?.leave().catch(() => {});
     stops.forEach((stop) => stop());

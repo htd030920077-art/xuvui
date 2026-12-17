@@ -3,7 +3,7 @@ test('Arcade, trial mine, pick, sale and local save', async ({ page }, info) => 
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await expect(page.locator('.game-card')).toHaveCount(2);
+  await expect(page.locator('.game-card')).toHaveCount(1);
   await page.locator('[data-action=mine]').click();
   const name = page.getByLabel('Tên thợ mỏ');
   await name.fill('Thợ123');
@@ -11,9 +11,6 @@ test('Arcade, trial mine, pick, sale and local save', async ({ page }, info) => 
   await expect(page.getByText(/Hãy dùng tên/)).toBeVisible();
   await name.fill('Mây Trắng');
   await page.getByText('Bắt đầu đào').click();
-  await expect(page.locator('.room-list button')).toHaveCount(30);
-  await page.screenshot({ path: info.outputPath('lobby.png') });
-  await page.locator('.room-list button').first().click();
   const pit = page.locator('#pit');
   await expect(pit).toBeVisible();
   await expect(page.locator('#purse')).toContainText('xu thử');
@@ -21,7 +18,9 @@ test('Arcade, trial mine, pick, sale and local save', async ({ page }, info) => 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   for (let i = 1; i <= 3; i++) {
     await page.getByRole('button', { name: 'Đào xuống' }).click();
-    await expect(page.locator('#mine-msg')).toContainText('vào balo');
+    await expect
+      .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('xv.mine.v1.trial')).p.bag[0]))
+      .toBe(i);
     await page.getByRole('button', { name: 'Đi xuống' }).click();
     if (i === 1) await page.getByRole('button', { name: 'Đặt đuốc' }).click();
     await expect(page.locator('.depth')).toContainText('Tầng ' + i + '/170');
@@ -31,7 +30,6 @@ test('Arcade, trial mine, pick, sale and local save', async ({ page }, info) => 
   await expect(page.locator('#purse')).toContainText('1 xu');
   await page.locator('#booth-dialog .close').click();
   await page.reload();
-  await page.locator('.room-list button').first().click();
   await expect(page.locator('#purse')).toContainText('1 xu');
   await page.locator('#camp-open').click();
   await page.locator('#npc-menu').getByText('Cuốc').click();
@@ -44,9 +42,6 @@ test('Landscape, portrait fallback, light and map, giftcode and return to main l
   await page.goto('/#mine');
   await page.getByLabel('Tên thợ mỏ').fill('An');
   await page.getByText('Bắt đầu đào').click();
-  await expect(page.locator('.room-list button')).toHaveCount(30);
-  await page.screenshot({ path: info.outputPath('lobby.png') });
-  await page.locator('.room-list button').first().click();
   const pit = page.locator('#pit');
   await expect(pit).toBeVisible();
   const pixel = () =>
@@ -97,9 +92,11 @@ test('Landscape, portrait fallback, light and map, giftcode and return to main l
   await page.locator('[name=fps]').selectOption('30');
   await page.locator('[name=light]').fill('125');
   await expect(pit).toHaveCSS('filter', 'brightness(1.25)');
-  await page.locator('#change-room').click();
-  await page.locator('.room-list button').last().click();
-  await expect(page.locator('#room-no')).toContainText('Mỏ 30');
+  await page.locator('#mine-prefs .close').click();
+  await page.locator('#community-open').click();
+  await expect(page.locator('#social-status')).toContainText('Đăng nhập Google');
+  await page.locator('#social .close').click();
+  await expect(page.locator('#room-no')).toContainText('Mỏ riêng');
   await expect(page.locator('.quick')).toContainText('×19');
   await expect(page.locator('#mine-clock')).toHaveText(/↻ \d\d:\d\d/);
 
@@ -108,7 +105,7 @@ test('Landscape, portrait fallback, light and map, giftcode and return to main l
   await page.locator('#booth-dialog .close').click();
   await page.locator('.mine-bar a').click();
   await expect(page.locator('#view-home')).toBeVisible();
-  await expect(page.locator('.game-card')).toHaveCount(2);
+  await expect(page.locator('.game-card')).toHaveCount(1);
 });
 
 test('A new round clears the shaft and teleports the miner while keeping inventory', async ({
@@ -118,7 +115,6 @@ test('A new round clears the shaft and teleports the miner while keeping invento
   await page.goto('/#mine');
   await page.getByLabel('Tên thợ mỏ').fill('Nắng');
   await page.getByText('Bắt đầu đào').click();
-  await page.locator('.room-list button').nth(14).click();
   await expect(page.locator('#mine-clock')).toContainText('00:01');
   await page.getByRole('button', { name: 'Đào xuống' }).click();
   await expect(page.locator('#mine-msg')).toContainText('vào balo');

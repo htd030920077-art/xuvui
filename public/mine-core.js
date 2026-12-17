@@ -14,8 +14,8 @@ export const names = [
   ...['da', 'bạc', 'kim cương'].flatMap((m) => ['Mũ', 'Áo', 'Quần', 'Giày'].map((s) => s + ' ' + m)),
 ];
 export const prices = [
-  1, 6, 9, 13, 20, 50, 20, 30, 25, 20, 70, 600, 1500, 700, 400, 1500, 3700, 2800, 1700, 5000, 9000, 8000,
-  4600,
+  1, 6, 9, 13, 20, 3000, 20, 30, 25, 20, 70, 600, 1500, 700, 400, 1500, 3700, 2800, 1700, 5000, 9000,
+  8000, 4600,
 ];
 export const picks = ['Cuốc gỗ', 'Cuốc sắt', 'Cuốc kim cương'],
   cost = [0, 5000, 20000],
@@ -30,7 +30,7 @@ export const WIDTH = 40,
 export const epoch = (now) => Math.floor(now / PERIOD);
 export const seedFor = (room, round) => (round * 73 + Number(room) * 397) % 10000;
 export const stock = (p) => (p.starter ?? 20) + (p.bag[6] || 0);
-export function terrain(room, round, layers = []) {
+export function terrain(room, round, layers = [], base = room) {
   const dug = {},
     torches = {};
   for (const layer of layers)
@@ -38,7 +38,7 @@ export function terrain(room, round, layers = []) {
       Object.assign(dug, layer.dug);
       Object.assign(torches, layer.torches);
     }
-  return { room, round, seed: seedFor(room, round), dug, torches };
+  return { room, round, seed: seedFor(base, round), dug, torches };
 }
 // Each band of 13 rows contains a 5 × 4 cavern and 500 solid cells.
 const thresholds = [
@@ -71,9 +71,27 @@ export function ore(seed, i) {
     (i % LAYER) - 5 * Number(d >= 5) - 5 * Number(d >= 45) - 5 * Number(d >= 85) - 5 * Number(d >= 125);
   const r = (((k * 137 + seed + 13 * b) % 500) * 173 + (seed % 19) * b) % 500;
   const t = thresholds[b].findIndex((v) => r < v);
-  return t < 0 ? 5 : t;
+  // Floors are one-indexed. One candidate per eligible round, never inside a cave.
+  if (seed % 4 === 0 && i === 6440 + (Math.floor(seed / 4) % 320)) return 5;
+  if (t >= 3 || t < 0) {
+    if (i < 5160) return 0;
+    return i >= 5960 && (t === 4 || t < 0) ? 4 : 3;
+  }
+  return t;
+}
+// A generated cavern stays behind stone until a tunnel touches its perimeter.
+export function seenCave(p, i) {
+  const start = cave(p.seed, Math.floor(i / LAYER));
+  const x = start % 40;
+  for (let n = 0; n < 5; n++) if (start - 40 + n in p.dug || start + 160 + n in p.dug) return true;
+  for (let n = 0; n < 4; n++)
+    if ((x && start + 40 * n - 1 in p.dug) || (x < 35 && start + 40 * n + 5 in p.dug)) return true;
+  return false;
 }
 export const empty = (p, i) => i < FLOOR && (i < 0 || i in p.dug || ore(p.seed, i) < 0);
+export function revealed(p, i) {
+  return i in p.dug || (i >= 0 && empty(p, i) && seenCave(p, i));
+}
 export function start(name, seed, now) {
   return {
     name,

@@ -8,17 +8,13 @@ test('ads are disabled without a sponsor; layout preview makes no reward request
   await expect(page.locator('.ad-preview')).toContainText('chưa có doanh thu');
   await expect(page.locator('.ad-creative')).toHaveCount(0);
   await page.goto('/?ad-preview=1#farm');
-  await expect(page.locator('#auth-dialog')).toBeVisible();await page.locator('[data-close="auth-dialog"]').click();
-  await expect(page.locator('[data-ad-placement="home"]')).toBeHidden();
-  await expect(page.locator('[data-ad-placement="farm"]')).toBeVisible();
-  const distance=await page.evaluate(()=>document.querySelector('[data-ad-placement="farm"]').getBoundingClientRect().top-document.querySelector('.farm-layout').getBoundingClientRect().bottom);
-  expect(distance).toBeGreaterThanOrEqual(150);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await expect(page.locator('#view-home')).toBeVisible();
   expect(rewardRequests).toEqual([]);
 });
 test('contracted direct banner has clear label, secure external link and no game reward',async({page})=>{
   await page.goto('/');
-  await page.evaluate(async()=>{const {initializeAdvertising}=await import('/public/advertising.js');initializeAdvertising({enabled:true,provider:'direct',placements:{home:{imageUrl:'./public/farm.svg',destinationUrl:'https://advertiser.example/',advertiser:'Nhà tài trợ thử nghiệm',alt:'Banner thử nghiệm'}}});});
+  await page.evaluate(async()=>{const {initializeAdvertising}=await import('/public/advertising.js');initializeAdvertising({enabled:true,provider:'direct',placements:{home:{imageUrl:'./public/mine.svg',destinationUrl:'https://advertiser.example/',advertiser:'Nhà tài trợ thử nghiệm',alt:'Banner thử nghiệm'}}});});
   const slot=page.locator('[data-ad-placement="home"]');await expect(slot).toBeVisible();
   await expect(slot.locator('.ad-label')).toHaveText('Quảng cáo');
   await expect(slot.locator('a')).toHaveAttribute('href','https://advertiser.example/');

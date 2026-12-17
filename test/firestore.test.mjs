@@ -9,15 +9,14 @@ let env;
 function user(uid){return {uid,email:`${uid}@example.test`,displayName:'Nhà Nông'};}
 async function farm(uid){const db=env.authenticatedContext(uid,claims).firestore();return {db,api:await createFirestoreFarm(user(uid),{db,sdk})};}
 async function seed(uid,update){await env.withSecurityRulesDisabled(async ctx=>{await sdk.updateDoc(sdk.doc(ctx.firestore(),'chickenFarms',uid),update);});}
-async function forged(db,uid,kind,change,henId='0',cycles=0){const ref=sdk.doc(db,'chickenFarms',uid),before=(await sdk.getDoc(ref)).data(),event=sdk.doc(sdk.collection(ref,'events'));const n={...before,hens:Object.fromEntries(Object.entries(before.hens).map(([id,h])=>[id,{...h}])),updatedAt:sdk.serverTimestamp(),lastAction:{kind,henId,cycles,eventId:event.id,withdrawalId:''}};change(n,before);const batch=sdk.writeBatch(db);batch.set(ref,n);batch.set(event,{kind,coins:n.coins-before.coins,note:'Test proposal',createdAt:sdk.serverTimestamp()});return batch.commit();}
 
-test('Firestore game rules enforce farm and wallet on the server',async t=>{
+test('Firestore enforces mining, community and wallet permissions',async t=>{
   env=await initializeTestEnvironment({projectId:'demo-xuvui',firestore:{host:'127.0.0.1',port:8787,rules:readFileSync('firestore.rules','utf8')}});
   try {
     await env.clearFirestore();
     const {api,db}=await farm('farmer-main');
     let state=await api.load();
-    assert.equal(state.chickens.length,1);assert.equal(state.chickens[0].level,0);assert.equal(state.chickens[0].eggsPerBatch,3);assert.equal(state.user.coins,0);
+    assert.equal(state.chickens,undefined);assert.equal(state.user.coins,0);
     await api.load();assert.equal((await api.request('state')).ledger.length,1);
     await t.test('Google identity required, private balances and immutable history',async()=>{
       const anon=env.unauthenticatedContext().firestore(),other=env.authenticatedContext('someone-else',claims).firestore();
@@ -31,40 +30,8 @@ test('Firestore game rules enforce farm and wallet on the server',async t=>{
       await assertFails(sdk.updateDoc(event.ref,{coins:999}));
       await assertFails(sdk.setDoc(sdk.doc(db,'chickenFarmSettings','config'),{adminUid:'farmer-main',withdrawalsEnabled:true}));
     });
-    await t.test('60 minutes, offline eggs, no premature eggs and no double harvest',async()=>{
-      await assert.rejects(api.request('collect'));
-      await seed('farmer-main',{'hens.0.lastLaid':sdk.Timestamp.fromMillis(Date.now()-2*3600000-3000)});
-      state=await api.request('state');assert.equal(state.user.eggs,6);
-      state=await api.request('collect');assert.equal(state.user.coins,12);assert.equal(state.user.eggs,0);
-      await assert.rejects(api.request('collect'));
-      await assertFails(forged(db,'farmer-main','collect',(n,p)=>{n.hens['0'].lastLaid=new sdk.Timestamp(p.hens['0'].lastLaid.seconds+3600,p.hens['0'].lastLaid.nanoseconds);n.hens['0'].storedEggs=0;n.coins+=6;},'0',1));
-    });
-    await t.test('expansion required, exact prices and one new plot each time',async()=>{
-      await seed('farmer-main',{coins:1000000});
-      await assert.rejects(api.request('buy',{item:'nest'}),/mở rộng/);
-      await assertFails(forged(db,'farmer-main','expand',n=>{n.capacity++;n.nextExpansionCost=2500;}));
-      await assertFails(forged(db,'farmer-main','buy-nest',n=>{n.nests++;n.coins-=500;}));
-      let coins=1000000;
-      for(const [price,next]of [[1000,2500],[2500,6250],[6250,15625],[15625,39063],[39063,97658]]){state=await api.request('expand');coins-=price;assert.equal(state.user.coins,coins);assert.equal(state.user.next_expansion_cost,next);}
-      assert.equal(state.user.capacity,6);
-      state=await api.request('buy',{item:'nest'});assert.equal(state.user.nests,2);
-      state=await api.request('buy',{item:'chicken'});assert.equal(state.chickens.length,2);assert.equal(state.chickens[1].level,0);assert.equal(state.chickens[1].pending_eggs,0);
-    });
-    await t.test('selected hen upgrades 0–5 at explicit costs, preserving older eggs',async()=>{
-      await seed('farmer-main',{coins:1000000,'hens.0.lastLaid':sdk.Timestamp.fromMillis(Date.now()-2*3600000-3000)});
-      let coins=1000000;
-      for(const [i,cost]of [3000,9000,27000,81000,405000].entries()){
-        state=await api.request('upgrade',{chickenId:'0'});coins-=cost;
-        assert.equal(state.user.coins,coins);assert.equal(state.chickens[0].level,i+1);assert.equal(state.chickens[0].eggsPerBatch,3*2**(i+1));
-        assert.equal(state.chickens[1].level,0);assert.equal(state.chickens[0].pending_eggs,6);
-      }
-      await assert.rejects(api.request('upgrade',{chickenId:'0'}),/tối đa/);
-      await assert.rejects(api.request('upgrade',{chickenId:'missing'}));
-      state=await api.request('collect');assert.equal(state.user.coins,coins+12);
-      await seed('farmer-main',{'hens.0.lastLaid':sdk.Timestamp.fromMillis(Date.now()-3600000-3000)});
-      state=await api.request('state');assert.equal(state.chickens[0].pending_eggs,96);
-      const oldCoins=state.user.coins;state=await api.request('collect');assert.equal(state.user.coins,oldCoins+192);
-      await assertFails(forged(db,'farmer-main','upgrade',(n,p)=>{n.hens['1'].level=1;n.hens['1'].eggsPerBatch=6;n.hens['0'].level=1;n.hens['0'].eggsPerBatch=6;n.coins-=3000;},'1'));
+    await t.test('Retired farm operations cannot issue wallet coins',async()=>{
+      for(const action of ['collect','buy','upgrade','expand'])await assert.rejects(api.request(action));
     });
     await t.test('withdrawal multiples, bank allowlist, pending lock, admin refund exactly once',async()=>{
       await assert.rejects(api.request('withdraw',{amount:2000,bank:'VCB',account:'0123456789',holder:'A B'}),/chưa mở/);
@@ -85,7 +52,7 @@ test('Firestore game rules enforce farm and wallet on the server',async t=>{
       const {api:friend}=await farm('friend-user');await friend.load('farmer-main');
       assert.equal((await api.request('state')).friendCount,1);
       await friend.load('farmer-main');assert.equal((await api.request('state')).friendCount,1);
-      const restored=await createFirestoreFarm(user('farmer-main'),{db,sdk});state=await restored.load();assert.equal(state.chickens.length,2);assert.equal(state.chickens[0].level,5);assert.equal(state.user.coins,60000);
+      const restored=await createFirestoreFarm(user('farmer-main'),{db,sdk});state=await restored.load();assert.equal(state.user.coins,60000);
     });
 
     await t.test('Mine inventory, money, chat and timed two-party exchange',async()=>{
@@ -96,11 +63,13 @@ test('Firestore game rules enforce farm and wallet on the server',async t=>{
       await A.join('Hà Lan');await B.join('Mây');
       await assertFails(sdk.getDoc(sdk.doc(b.db,'miners','minerA')));
       await assertFails(sdk.updateDoc(ref,{coins:999,op:'bank',arg:999}));
-      await seed('minerA',{coins:40000});await seed('minerB',{coins:2000});
-      const round=await A.enter(1);await B.enter(1);
+      await seed('minerA',{schema:1,coins:40000,nests:1,capacity:1,nextExpansionCost:1000,nextHenId:1,hens:{'0':{level:0,eggsPerBatch:3,storedEggs:0,lastLaid:sdk.Timestamp.now()}}});await seed('minerB',{coins:2000});
+      const round=await A.enter();await B.enter();
       const act=async(op,k)=>A.act({round},op,k);
       await A.position(await read(),{x:3,y:-1,face:1,round});
-      await assert.rejects(A.enter(31));
+      await assert.rejects(B.enter('minerA'));
+      await assert.rejects(A.send('Hà Lan','Xin chào'));
+      await A.enterLobby();await B.enterLobby();await A.touchLobby();
       await assertFails(sdk.updateDoc(ref,{starter:100}));
 
       await act('bank',35000);await act('pick',1);await act('pick',2);await act('slot',0);
@@ -109,6 +78,12 @@ test('Firestore game rules enforce farm and wallet on the server',async t=>{
       await assert.rejects(act('dig',0));
       await act('sell',0);await act('bank',-1);assert.equal((await a.api.request('state')).user.coins,5001);
       await A.send('Hà Lan','Chào bạn!');
+      await assert.rejects(A.send('Hà Lan','Tin nữa'));
+      await A.leaveLobby();await A.enterLobby();await assert.rejects(A.send('Hà Lan','Lại'));
+      const batch=sdk.writeBatch(a.db),m=sdk.doc(sdk.collection(a.db,'minerChat'));
+      batch.set(m,{uid:'minerA',name:'Hà Lan',text:'Nhanh',at:sdk.serverTimestamp()});
+      batch.set(sdk.doc(a.db,'minerChatLimits/minerA'),{id:m.id,at:sdk.serverTimestamp()});
+      await assertFails(batch.commit());
       await assertFails(sdk.addDoc(sdk.collection(a.db,'minerChat'),{uid:'minerA',name:'Hà Lan',text:'https://test.vn',at:sdk.serverTimestamp()}));
       await act('wear',11);await B.act({},'bank',1000);
       await A.offer(await read(),'mây','11','-',500);
@@ -128,54 +103,75 @@ test('Firestore game rules enforce farm and wallet on the server',async t=>{
       await env.withSecurityRulesDisabled(async ctx=>sdk.updateDoc(sdk.doc(ctx.firestore(),'minerTrades',swap),{at:sdk.Timestamp.fromMillis(Date.now()-11000)}));
       await B.respond(swap,'done');
       assert.deepEqual((await read()).bag,{'11':1});
+      await A.offer(await read(),'Mây','11','-',500);
+      const stale=await findNew();
+      await B.leaveLobby();await assert.rejects(B.respond(stale,'waiting'));
+      await B.enterLobby();await assert.rejects(B.respond(stale,'waiting'));
       await act('torch',0);
       assert.equal((await read()).starter,19);
       await assert.rejects(act('torch',0));
       await assert.rejects(act('dig',6760));
       await assert.rejects(act('dig',800));
-      const race=await Promise.allSettled([act('dig',9),B.act({round},'dig',9)]);
-      assert.equal(race.filter(r=>r.status==='fulfilled').length,1);
-      const layer=sdk.doc(a.db,'mineRooms/1/layers/0');
+      await new Promise(r=>setTimeout(r,550));
+      await Promise.all([act('dig',9),B.act({round},'dig',9)]);
+      const layer=sdk.doc(a.db,'mineParties/minerA/layers/0');
       assert.deepEqual((await sdk.getDoc(layer)).data().torches,{0:true});
+      await assertFails(sdk.getDoc(sdk.doc(b.db,layer.path)));
       await assertFails(sdk.updateDoc(layer,{'dug.20':true}));
-      await A.enter(30);
-      assert.equal((await read()).starter,19);
-      await assertFails(sdk.getDoc(layer));
-      await act('dig',0);
-      await A.leave();
-      await assert.rejects(act('dig',1));
-      await env.withSecurityRulesDisabled(async ctx=>{
-        const members=Object.fromEntries(Array.from({length:20},(_,i)=>['user'+i,sdk.Timestamp.now()]));
-        await sdk.setDoc(sdk.doc(ctx.firestore(),'mineRooms/25'),{members,remove:''});
-      });
-      await assert.rejects(A.enter(25),/đã đầy/);
-      await env.withSecurityRulesDisabled(async ctx=>sdk.updateDoc(sdk.doc(ctx.firestore(),'mineRooms/25'),{'members.user2':sdk.Timestamp.fromMillis(Date.now()-100000)}));
-      await A.enter(25);
-      assert.equal(Object.keys((await sdk.getDoc(sdk.doc(a.db,'mineRooms/25'))).data().members).length,20);
-      await A.leave();await B.leave();
-      await assertFails(sdk.updateDoc(ref,{op:'dig',arg:0,'bag.5':500,'dug.0':true,last:sdk.serverTimestamp()}));
+      await A.leaveLobby();await B.leaveLobby();await A.leave();await B.leave();
     });
-    await t.test('Live room, last seat race, migration and final-block reward',async()=>{
+    await t.test('Lobby capacity, expiry and last-seat contention',async()=>{
+      const {mineStore}=await import('../public/mine-store.js');
+      const a=await farm('minerA'),b=await farm('minerB'),A=mineStore(a.api.mine),B=mineStore(b.api.mine);
+      const room=sdk.doc(a.db,'mineLobby/main');
+      await env.withSecurityRulesDisabled(async ctx=>{
+        const members=Object.fromEntries(Array.from({length:99},(_,i)=>['busy'+i,{name:'An',at:sdk.Timestamp.now(),joined:sdk.Timestamp.now()}]));
+        await sdk.setDoc(sdk.doc(ctx.firestore(),room.path),{members,remove:''});
+      });
+      const race=await Promise.allSettled([A.enterLobby(),B.enterLobby()]);
+      assert.equal(race.filter(r=>r.status==='fulfilled').length,1);
+      assert.equal(Object.keys((await sdk.getDoc(room)).data().members).length,100);
+      const losing=race[0].status==='fulfilled'?B:A;
+      await env.withSecurityRulesDisabled(async ctx=>sdk.updateDoc(sdk.doc(ctx.firestore(),room.path),{'members.busy0.at':sdk.Timestamp.fromMillis(Date.now()-301000)}));
+      await losing.enterLobby();
+      assert.equal(Object.keys((await sdk.getDoc(room)).data().members).length,100);
+      await env.withSecurityRulesDisabled(async ctx=>sdk.updateDoc(sdk.doc(ctx.firestore(),room.path),{'members.minerA.at':sdk.Timestamp.fromMillis(Date.now()-301000)}));
+      await assert.rejects(A.touchLobby());await assert.rejects(A.send('Hà Lan','Thử'));
+      await assertFails(sdk.getDocs(sdk.query(sdk.collection(a.db,'minerChat'),sdk.limit(40))));
+      await A.leaveLobby();await B.leaveLobby();
+      await env.withSecurityRulesDisabled(async ctx=>sdk.deleteDoc(sdk.doc(ctx.firestore(),room.path)));
+    });
+    await t.test('Private messages, invitation, party limit and shared dig',async()=>{
       const {mineStore}=await import('../public/mine-store.js');
       const {ore,seedFor}=await import('../public/mine-core.js');
-      const a=await farm('minerA'), b=await farm('minerB');
-      const A=mineStore(a.api.mine),B=mineStore(b.api.mine);
-      const id='29', room=sdk.doc(a.db,'mineRooms',id);
-      const me=sdk.doc(a.db,'miners','minerA');
-      const read=async()=> (await sdk.getDoc(me)).data();
-      await env.withSecurityRulesDisabled(async ctx=>{
-        const db=ctx.firestore();
-        const members=Object.fromEntries(Array.from({length:19},(_,i)=>['busy'+i,sdk.Timestamp.now()]));
-        await sdk.setDoc(sdk.doc(db,room.path),{members,remove:''});
-        await sdk.updateDoc(sdk.doc(db,me.path),{starter:sdk.deleteField(),session:sdk.deleteField(),room:sdk.deleteField(),dug:{56:true}});
-      });
-      const race=await Promise.allSettled([A.enter(29),B.enter(29)]);
-      assert.equal(race.filter(r=>r.status==='fulfilled').length,1);
-      assert.equal(Object.keys((await sdk.getDoc(room)).data().members).length,20);
-      await A.leave();await B.leave();
-      const round=await A.enter(18);
+      const a=await farm('minerA'),b=await farm('minerB'),A=mineStore(a.api.mine),B=mineStore(b.api.mine);
+      const me=sdk.doc(a.db,'miners','minerA'), read=async()=> (await sdk.getDoc(me)).data();
+      await A.addFriend('Mây');
+      const id='minerA~minerB';
+      await assert.rejects(A.acceptFriend(id));
+      await assert.rejects(A.whisper(id,'Hà Lan','Chào'));
+      await B.acceptFriend(id);await B.whisper(id,'Mây','Chào');
+      const thread=sdk.collection(a.db,'mineLinks',id,'messages');
+      assert.equal((await sdk.getDocs(sdk.query(thread,sdk.limit(40)))).size,1);
+      const outsider=(await farm('friend-user')).db;
+      await assertFails(sdk.getDocs(sdk.query(sdk.collection(outsider,thread.path),sdk.limit(40))));
+      await env.withSecurityRulesDisabled(async ctx=>sdk.updateDoc(sdk.doc(ctx.firestore(),me.path),{starter:sdk.deleteField(),session:sdk.deleteField(),partyVersion:sdk.deleteField(),room:sdk.deleteField(),dug:{56:true}}));
+      const round=await A.enter();
       assert.equal((await read()).starter,20);
-      await B.enter(18);
+      await A.inviteFriend({id,a:'minerA'});
+      assert.ok((await sdk.getDoc(sdk.doc(b.db,'mineLinks',id))).data().inviteA);
+      const path='mineParties/minerA';
+      await env.withSecurityRulesDisabled(async ctx=>{
+        const extra=Object.fromEntries(Array.from({length:4},(_,i)=>['members.busy'+i,sdk.Timestamp.now()]));
+        await sdk.updateDoc(sdk.doc(ctx.firestore(),path),extra);
+      });
+      await assert.rejects(B.enter('minerA'),/5 người/);
+      await env.withSecurityRulesDisabled(async ctx=>sdk.updateDoc(sdk.doc(ctx.firestore(),path),{'members.busy1':sdk.Timestamp.fromMillis(Date.now()-100000)}));
+      await B.enter('minerA');
+      assert.equal(Object.keys((await sdk.getDoc(sdk.doc(a.db,path))).data().members).length,5);
+      const race=await Promise.allSettled([A.act({round},'dig',11),B.act({round},'dig',11)]);
+      assert.equal(race.filter(r=>r.status==='fulfilled').length,1);
+      await new Promise(r=>setTimeout(r,550));
       // Emulator snapshots can arrive in any order, especially on a shared CI worker.
       let stop,timeout;
       const seen=new Promise((resolve,reject)=>{
@@ -192,24 +188,30 @@ test('Firestore game rules enforce farm and wallet on the server',async t=>{
         await A.act({round},'dig',8);
         await assert.rejects(A.act({round:round-1},'dig',9));
       }finally{clearTimeout(timeout);stop()}
-      const seed=seedFor(18,round),dug={};let last;
+      const seed=seedFor(A.base,round),dug={};let last;
       for(let i=6240;i<6760;i++){
         const type=ore(seed,i);
-        if(type===5&&last===undefined)last=i;else if(type>=0)dug[i]=true;
+        if(type===4&&last===undefined)last=i;else if(type>=0)dug[i]=true;
       }
       await env.withSecurityRulesDisabled(async ctx=>{
         const db=ctx.firestore(),at=sdk.Timestamp.fromMillis(Date.now()-30000);
         await sdk.updateDoc(sdk.doc(db,me.path),{last:at,starter:0,'bag.6':1});
-        await sdk.setDoc(sdk.doc(db,'mineRooms/18/layers/12'),{round,dug,torches:{},i:6240,at,by:'minerB'});
-        await sdk.setDoc(sdk.doc(db,'mineRooms/18/progress/complete'),{round,done:Object.fromEntries(Array.from({length:12},(_,i)=>[i,true])),at,b:'11'});
+        await sdk.setDoc(sdk.doc(db,'mineParties/minerA/layers/12'),{round,dug,torches:{},i:6240,at,by:'minerB'});
+        await sdk.setDoc(sdk.doc(db,'mineParties/minerA/progress/complete'),{round,done:Object.fromEntries(Array.from({length:12},(_,i)=>[i,true])),at,b:'11'});
       });
       const before=await read();
       await A.act({round},'dig',last);
       assert.equal((await read()).coins,before.coins+20);
-      assert.equal((await read()).bag[5],(before.bag[5]||0)+1);
+      assert.equal((await read()).bag[4],(before.bag[4]||0)+1);
       await A.act({round},'torch',last);
       assert.equal((await read()).bag[6],undefined);
       await assert.rejects(A.act({round},'torch',7));
+      await B.enter();
+      assert.equal((await sdk.getDoc(sdk.doc(b.db,'miners/minerB'))).data().room,'minerB');
+      assert.equal((await sdk.getDoc(sdk.doc(a.db,path))).data().members.minerB,undefined);
+      await B.removeFriend(id);
+      await assertFails(sdk.getDocs(sdk.query(thread,sdk.limit(40))));
+      await assert.rejects(B.enter('minerA'));
       await A.leave();await B.leave();
     });
     await t.test('Only admin creates gift codes, unique claims, atomic budget and pause',async()=>{
@@ -252,7 +254,8 @@ test('Firestore game rules enforce farm and wallet on the server',async t=>{
       const msg=(text,name='Hoa Đào')=>sdk.addDoc(chat,{uid:'farmer-new',name,text,at:sdk.serverTimestamp()});
       for (const s of ['    ','https://abc.test','a'.repeat(101)]) await assertFails(msg(s));
       await assertFails(msg('Xin chào','Sơn'));
-      await msg('A'.repeat(100));
+      await A.enterLobby();await B.enterLobby();
+      await A.send('Hoa Đào','A'.repeat(100));
       const feed=await sdk.getDocs(sdk.query(sdk.collection(b.db,'minerChat'),sdk.orderBy('at','desc'),sdk.limit(40)));
       assert.ok(feed.docs.some(d=>d.data().name==='Hoa Đào'));
       await assertFails(sdk.getDocs(chat));
@@ -274,7 +277,8 @@ test('Firestore game rules enforce farm and wallet on the server',async t=>{
         if(k>6)await A.act({},'use',k);else await assert.rejects(A.act({},'use',6));
       }
       await A.act({},'buy',11);await A.act({},'wear',11);
-      const offer={a:'farmer-new',b:'second-new',members:['farmer-new','second-new'],from:'Hoa Đào',to:'Sơn',give:'11',want:'-',amount:300,status:'open',at:sdk.serverTimestamp()};
+      const memberships=(await sdk.getDoc(sdk.doc(a.db,'mineLobby/main'))).data().members;
+      const offer={aJoined:memberships['farmer-new'].joined,bJoined:memberships['second-new'].joined,a:'farmer-new',b:'second-new',members:['farmer-new','second-new'],from:'Hoa Đào',to:'Sơn',give:'11',want:'-',amount:300,status:'open',at:sdk.serverTimestamp()};
       await assertFails(sdk.addDoc(sdk.collection(a.db,'minerTrades'),offer));
       await A.act({},'wear',11);
       await assertFails(sdk.addDoc(sdk.collection(a.db,'minerTrades'),{...offer,amount:299}));

@@ -10,13 +10,13 @@ Nguồn chính thức được kiểm tra ngày 16/12/2026:
 - [Quy định quảng cáo có phần thưởng của Google](https://support.google.com/adsense/answer/9121589): không trả thưởng bằng tiền trực tiếp. Phần thưởng gián tiếp phải dùng trong nền tảng, không chuyển nhượng và không chuyển trực tiếp thành tiền. Xu có thể rút VNĐ của Xu Vui không phù hợp để làm phần thưởng cho lượt xem Google rewarded ads.
 - [Quy định vị trí AdSense](https://support.google.com/adsense/answer/1346295): tránh bấm nhầm gần nút chơi/thu hoạch và không tự làm mới quảng cáo.
 
-Đây không phải xác nhận rằng AdSense sẽ chấp thuận một website nuôi gà trả tiền. Nếu muốn dùng bất kỳ mạng nào, cần mô tả rõ cơ chế xu rút tiền cho mạng đó và có chấp thuận phù hợp trước khi tích hợp. Không đăng ký sai mô hình hoặc đổi tên xu thành “điểm” để lách điều khoản. Đăng ký tài khoản Google quảng cáo cũng không đồng nghĩa website đã được duyệt.
+Đây không phải xác nhận rằng AdSense sẽ chấp thuận một website đào mỏ trả tiền. Nếu muốn dùng bất kỳ mạng nào, cần mô tả rõ cơ chế xu rút tiền cho mạng đó và có chấp thuận phù hợp trước khi tích hợp. Không đăng ký sai mô hình hoặc đổi tên xu thành “điểm” để lách điều khoản. Đăng ký tài khoản Google quảng cáo cũng không đồng nghĩa website đã được duyệt.
 
 ## Phần đã chuẩn bị
 
-Có hai vị trí mang nhãn **Quảng cáo**: cuối nội dung Trang chủ và dưới toàn bộ khu nông trại, cách khu game tối thiểu 160px. Không có quảng cáo trên form rút tiền, form Google hay chồng lên nút game. Mặc định cả hai vị trí ẩn và không tải nội dung quảng cáo.
+Trang chủ có một vị trí cuối trang mang nhãn **Quảng cáo**, mặc định ẩn. Quảng cáo không xuất hiện trong mỏ, biểu mẫu rút tiền hay màn hình đăng nhập.
 
-Xem bố cục bằng `?ad-preview=1#home` hoặc `?ad-preview=1#farm`. Đây là ô minh họa, không gọi mạng quảng cáo và không tạo doanh thu. Không có cộng xu cho lượt xem/bấm, không đếm ngược, không mở khóa rút bằng quảng cáo, không tự refresh quảng cáo.
+Xem bố cục bằng `?ad-preview=1#home`. Đây là ô minh họa, không gọi mạng quảng cáo và không tạo doanh thu. Không có cộng xu cho lượt xem/bấm, không đếm ngược, không mở khóa rút bằng quảng cáo, không tự refresh quảng cáo.
 
 `public/ad-config.js` hiện hỗ trợ **banner ảnh nhà tài trợ trực tiếp** khi chủ trang đã ký thỏa thuận với nhà tài trợ. Đây không phải AdSense SDK, trình phát video hay hệ thống tính doanh thu theo lượt xem. Nhà tài trợ trả tiền theo hợp đồng riêng; website không tự thu tiền từ họ.
 
@@ -32,8 +32,7 @@ export const advertisingConfig = {
       destinationUrl: 'https://ten-mien-nha-tai-tro.vn/',
       advertiser: 'Tên nhà tài trợ',
       alt: 'Mô tả nội dung banner'
-    },
-    farm: null
+    }
   }
 };
 ```
@@ -49,4 +48,4 @@ export const advertisingConfig = {
 
 Có thể gửi đối tác mô tả sau để xin xác nhận (bản thảo, chưa gửi cho ai):
 
-> Website của tôi là game nuôi gà miễn phí, đăng nhập Google. Người chơi thu trứng thành xu; 100 xu = 10 VNĐ và có thể yêu cầu rút ngân hàng. Chúng tôi muốn dùng doanh thu quảng cáo để tài trợ chi trả. Xin xác nhận mô hình này có được chấp thuận không, có cho phép lưu lượng có thưởng hay trả thưởng bằng tiền cho video không, và cần SDK/xác minh máy chủ nào. Chúng tôi sẽ không yêu cầu người chơi bấm quảng cáo hoặc tạo lượt xem giả.
+> Website của tôi là game đào mỏ miễn phí, đăng nhập Google. Người chơi bán quặng lấy xu. 100 xu = 10 VNĐ và có thể yêu cầu rút ngân hàng. Chúng tôi muốn dùng doanh thu quảng cáo để tài trợ chi trả. Xin xác nhận mô hình này có được chấp thuận không, có cho phép lưu lượng có thưởng hay trả thưởng bằng tiền cho video không, và cần SDK/xác minh máy chủ nào. Chúng tôi sẽ không yêu cầu người chơi bấm quảng cáo hoặc tạo lượt xem giả.

@@ -1,4 +1,4 @@
-import { ore, cave, stats, empty, apply, times, names, colors } from './mine-core.js?v=9';
+import { ore, cave, revealed, stats, empty, apply, times, names, colors } from './mine-core.js?v=10';
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const rand = () => 5 + Math.random() * 5;
 export const cell = (x, y) => 40 * y + x;
@@ -164,7 +164,7 @@ export function world(initial, saved, save, notify, change) {
     disturb(0.25);
     w.food = Math.max(0, w.food - 0.12);
     const m = w.mobs
-      .filter((m) => m.hp > 0 && distance(w, m) <= 1.5)
+      .filter((m) => m.hp > 0 && distance(w, m) <= 1.5 && revealed(p, cell(m.x, m.y)))
       .sort((a, b) => distance(w, a) - distance(w, b))[0];
     if (!m) return notify('Đến gần quái để đánh bằng cuốc.');
     w.face = m.x < w.x ? -1 : 1;
@@ -194,7 +194,7 @@ export function world(initial, saved, save, notify, change) {
         }
         continue;
       }
-      if (w.y < 0 || d > 7) continue;
+      if (w.y < 0 || d > 7 || !revealed(p, cell(m.x, m.y))) continue;
       // A closed wall keeps the cave dormant.
       let blocked = false;
       const steps = Math.ceil(d);

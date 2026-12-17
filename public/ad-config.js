@@ -4,8 +4,7 @@ export const advertisingConfig = {
   enabled: false,
   provider: 'none', // 'direct' only after agreeing to a sponsorship.
   placements: {
-    home: null,
-    farm: null
+    home: null
   }
 };
 // Example of a directly contracted placement (image must be hosted on this site):

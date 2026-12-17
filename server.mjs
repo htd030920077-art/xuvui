@@ -1,4 +1,3 @@
-import { LAY_INTERVAL, eggsPerBatch, UPGRADE_PRICES, MAX_LEVEL, MAX_CAPACITY, nextExpansionPrice } from './public/farm-rules.js';
 import { verifyFirebaseGoogleToken } from './firebase-token.mjs';
 import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
@@ -37,7 +36,6 @@ if (!db.prepare('SELECT name FROM migrations WHERE name=?').get('farm-levels-v2'
   } catch (error) { db.exec('ROLLBACK'); throw error; }
 }
 const banks = JSON.parse(readFileSync(resolve(root, 'public/banks.json'), 'utf8'));
-const HOUR = LAY_INTERVAL;
 const MIN = Number(process.env.MIN_WITHDRAW_VND || 2000);
 if (!Number.isSafeInteger(MIN) || MIN < 2000 || MIN % 2000 !== 0 || MIN > 100000000) throw new Error('MIN_WITHDRAW_VND không hợp lệ');
 const adminToken = process.env.ADMIN_TOKEN || '';
@@ -49,19 +47,12 @@ const all = (sql, ...args) => db.prepare(sql).all(...args);
 function fail(message, status = 400) { throw Object.assign(new Error(message), { status }); }
 function tx(fn) { db.exec('BEGIN IMMEDIATE'); try { const result = fn(); db.exec('COMMIT'); return result; } catch (e) { db.exec('ROLLBACK'); throw e; } }
 function ledger(id, kind, coins, note, now = Date.now()) { run('INSERT INTO ledger(user_id,kind,coins,note,created_at) VALUES(?,?,?,?,?)', id, kind, coins, note, now); }
-function settle(id, now = Date.now()) {
-  for (const chicken of all('SELECT * FROM chickens WHERE user_id=?', id)) {
-    const hours = Math.max(0, Math.floor((now - chicken.last_laid) / HOUR));
-    if (hours) run('UPDATE chickens SET last_laid=?,pending_eggs=pending_eggs+? WHERE id=?', chicken.last_laid + hours * HOUR, hours * eggsPerBatch(chicken.level), chicken.id);
-  }
-}
 function state(id) {
   return tx(() => {
-    settle(id);
     const u = get('SELECT u.id,u.username,u.display_name,u.coins,u.eggs,u.nests,u.created_at,u.capacity,u.next_expansion_cost,g.email FROM users u LEFT JOIN google_accounts g ON g.user_id=u.id WHERE u.id=?', id);
-    const chickens = all('SELECT id,last_laid,level,pending_eggs FROM chickens WHERE user_id=? ORDER BY id', id).map(c => ({...c, eggsPerBatch:eggsPerBatch(c.level)}));
+    const chickens = all('SELECT id,last_laid,level,pending_eggs FROM chickens WHERE user_id=? ORDER BY id', id).map(c => ({...c, archived:true}));
     u.eggs = chickens.reduce((total,c) => total+c.pending_eggs,0);
-    return { user: u, chickens, ledger: all('SELECT kind,coins,note,created_at FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 30', id), withdrawals: all('SELECT id,amount,bank,account,holder,status,reference,created_at FROM withdrawals WHERE user_id=? ORDER BY id DESC LIMIT 30', id), friends: all('SELECT display_name,created_at FROM users WHERE referrer=? ORDER BY id DESC LIMIT 50', id), friendCount: get('SELECT count(*) AS n FROM users WHERE referrer=?', id).n, serverTime: Date.now(), config: { baseEggs:3, layInterval:HOUR, upgradePrices:UPGRADE_PRICES, maxLevel:MAX_LEVEL, maxCapacity:MAX_CAPACITY, eggCoins: 2, chickenCoins: 100, nestCoins: 500, coinsPerVnd: 10, minWithdraw: MIN, withdrawStep: 2000, withdrawalsEnabled } };
+    return { user: u, chickens, ledger: all('SELECT kind,coins,note,created_at FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 30', id), withdrawals: all('SELECT id,amount,bank,account,holder,status,reference,created_at FROM withdrawals WHERE user_id=? ORDER BY id DESC LIMIT 30', id), friends: all('SELECT display_name,created_at FROM users WHERE referrer=? ORDER BY id DESC LIMIT 50', id), friendCount: get('SELECT count(*) AS n FROM users WHERE referrer=?', id).n, serverTime: Date.now(), config: { coinsPerVnd: 10, minWithdraw: MIN, withdrawStep: 2000, withdrawalsEnabled } };
   });
 }
 const attempts = new Map();
@@ -89,9 +80,9 @@ function issueSession(id) {
   run('INSERT INTO sessions VALUES(?,?,?)',hash(token),id,Date.now()+30*86400000);
   return `xv_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`;
 }
-const staticFiles = { '/': ['index.html','text/html; charset=utf-8'], '/index.html': ['index.html','text/html; charset=utf-8'], '/farm.svg': ['public/farm.svg','image/svg+xml'], '/banks.json': ['public/banks.json','application/json; charset=utf-8'], '/style.css': ['public/style.css','text/css; charset=utf-8'], '/app.js': ['public/app.js','text/javascript; charset=utf-8'], '/admin': ['public/admin.html','text/html; charset=utf-8'], '/admin.js': ['public/admin.js','text/javascript; charset=utf-8'] };
-for (const asset of ['style.css', 'app.js', 'farm.svg', 'banks.json']) staticFiles[`/public/${asset}`] = staticFiles[`/${asset}`];
-for (const asset of ['google-auth.js', 'firebase-config.js', 'farm-rules.js', 'firestore-farm.js', 'farm-scene.js', 'admin-firebase.js', 'setup-firestore.js', 'ad-config.js', 'advertising.js','mine-core.js','mine-store.js','mine.js','mine-art.js','mine-world.js']) staticFiles[`/public/${asset}`] = [`public/${asset}`, 'text/javascript; charset=utf-8'];
+const staticFiles = { '/': ['index.html','text/html; charset=utf-8'], '/index.html': ['index.html','text/html; charset=utf-8'], '/banks.json': ['public/banks.json','application/json; charset=utf-8'], '/style.css': ['public/style.css','text/css; charset=utf-8'], '/app.js': ['public/app.js','text/javascript; charset=utf-8'], '/admin': ['public/admin.html','text/html; charset=utf-8'], '/admin.js': ['public/admin.js','text/javascript; charset=utf-8'] };
+for (const asset of ['style.css', 'app.js', 'banks.json']) staticFiles[`/public/${asset}`] = staticFiles[`/${asset}`];
+for (const asset of ['google-auth.js', 'firebase-config.js', 'firestore-farm.js', 'mine-social.js', 'admin-firebase.js', 'setup-firestore.js', 'ad-config.js', 'advertising.js','mine-core.js','mine-store.js','mine.js','mine-art.js','mine-world.js']) staticFiles[`/public/${asset}`] = [`public/${asset}`, 'text/javascript; charset=utf-8'];
 staticFiles['/public/mine.svg']=['public/mine.svg','image/svg+xml'];
 staticFiles['/firestore.rules'] = ['firestore.rules','text/plain; charset=utf-8'];
 staticFiles['/public/setup-firestore.html'] = ['public/setup-firestore.html','text/html; charset=utf-8'];
@@ -127,8 +118,7 @@ const server = http.createServer(async (req, res) => {
         const r = run('INSERT INTO users(username,display_name,password,salt,referrer,created_at) VALUES(?,?,?,?,?,?)', username, identity.name || 'Nhà nông Google', randomBytes(64).toString('hex'), salt, referrer || null, now);
         const userId = Number(r.lastInsertRowid);
         run('INSERT INTO google_accounts(firebase_uid,user_id,email) VALUES(?,?,?)',identity.uid,userId,identity.email);
-        run('INSERT INTO chickens(user_id,last_laid) VALUES(?,?)',userId,now);
-        ledger(userId,'gift',0,'Quà chào mừng: 1 gà mái và 1 ổ đẻ',now);
+        ledger(userId,'gift',0,'Mở ví Xu Vui',now);
         return userId;
       });
       return send(200,state(id),{'Set-Cookie':issueSession(id)});
@@ -148,8 +138,7 @@ const server = http.createServer(async (req, res) => {
           const salt = randomBytes(16).toString('hex'), now = Date.now();
           const r = run('INSERT INTO users(username,display_name,password,salt,referrer,created_at) VALUES(?,?,?,?,?,?)',username,name,scryptSync(b.password,salt,64).toString('hex'),salt,referrer || null,now);
           const newId = Number(r.lastInsertRowid);
-          run('INSERT INTO chickens(user_id,last_laid) VALUES(?,?)',newId,now);
-          ledger(newId,'gift',0,'Quà chào mừng: 1 gà mái và 1 ổ đẻ',now);
+          ledger(newId,'gift',0,'Mở ví Xu Vui',now);
           return newId;
         });
       } else {
@@ -187,47 +176,8 @@ const server = http.createServer(async (req, res) => {
       if (token) run('DELETE FROM sessions WHERE token=?',hash(token));
       return send(200,{ok:true},{'Set-Cookie':'xv_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'});
     }
-    if (url.pathname === '/api/collect') tx(() => {
-      settle(id); const eggs = get('SELECT COALESCE(SUM(pending_eggs),0) AS n FROM chickens WHERE user_id=?',id).n;
-      if (!eggs) fail('Gà chưa đẻ trứng. Hãy quay lại khi đủ 1 giờ nhé!');
-      run('UPDATE users SET coins=coins+? WHERE id=?',eggs*2,id);
-      run('UPDATE chickens SET pending_eggs=0 WHERE user_id=?',id);
-      ledger(id,'collect',eggs*2,`Thu hoạch ${eggs} trứng × 2 xu`);
-    });
-    else if (url.pathname === '/api/buy') tx(() => {
-      if (!['chicken','nest'].includes(b.item)) fail('Vật phẩm không hợp lệ.');
-      settle(id); const u = get('SELECT * FROM users WHERE id=?',id), price = b.item === 'chicken' ? 100 : 500;
-      if (u.coins < price) fail('Bạn chưa đủ xu. Hãy thu hoạch thêm trứng nhé!');
-      if (b.item === 'chicken') {
-        const count = get('SELECT count(*) AS n FROM chickens WHERE user_id=?',id).n;
-        if (count >= u.nests) fail('Mỗi gà cần 1 ổ đẻ. Hãy mua thêm ổ trước.');
-        run('INSERT INTO chickens(user_id,last_laid) VALUES(?,?)',id,Date.now());
-      } else { if (u.nests >= u.capacity) fail('Hãy mở rộng nông trại trước khi mua thêm ổ.'); if (u.nests >= 100) fail('Nông trại đã đạt tối đa 100 ổ.'); run('UPDATE users SET nests=nests+1 WHERE id=?',id); }
-      run('UPDATE users SET coins=coins-? WHERE id=?',price,id);
-      ledger(id,'purchase',-price,b.item === 'chicken' ? 'Mua 1 gà mái' : 'Mua 1 ổ đẻ');
-    });
-    else if (url.pathname === '/api/upgrade') tx(() => {
-      if (!Number.isSafeInteger(b.chickenId)) fail('Vui lòng chọn gà cần nâng cấp.');
-      settle(id);
-      const chicken = get('SELECT * FROM chickens WHERE user_id=? AND id=?',id,b.chickenId);
-      if (!chicken) fail('Không tìm thấy gà của bạn.',404);
-      if (chicken.level >= MAX_LEVEL) fail('Gà đã đạt cấp tối đa 5.');
-      const price = UPGRADE_PRICES[chicken.level];
-      const u = get('SELECT coins FROM users WHERE id=?',id);
-      if (u.coins < price) fail('Bạn chưa đủ xu để nâng cấp gà này.');
-      run('UPDATE users SET coins=coins-? WHERE id=?',price,id);
-      run('UPDATE chickens SET level=level+1 WHERE id=?',chicken.id);
-      ledger(id,'upgrade',-price,`Nâng gà #${chicken.id} lên cấp ${chicken.level+1}`);
-    });
-    else if (url.pathname === '/api/expand') tx(() => {
-      const u = get('SELECT * FROM users WHERE id=?',id);
-      if (u.capacity >= MAX_CAPACITY) fail('Nông trại đã đạt tối đa 100 chỗ.');
-      const nextPrice = nextExpansionPrice(u.next_expansion_cost);
-      if (u.coins < u.next_expansion_cost) fail('Bạn chưa đủ xu để mở rộng nông trại.');
-      run('UPDATE users SET coins=coins-?,capacity=capacity+1,next_expansion_cost=? WHERE id=?',u.next_expansion_cost,nextPrice,id);
-      ledger(id,'expand',-u.next_expansion_cost,`Mở rộng: thêm 1 chỗ đặt ổ (tổng ${u.capacity+1} chỗ)`);
-    });
-    else if (url.pathname === '/api/withdraw') {
+    if (['/api/collect','/api/buy','/api/upgrade','/api/expand'].includes(url.pathname))fail('Trò chơi đã đóng.');
+    if (url.pathname === '/api/withdraw') {
       if (!withdrawalsEnabled) fail('Cổng rút tiền chưa mở. Chủ trang đang thiết lập phương thức chi trả.',503);
       const amount = Number(b.amount);
       if (!Number.isSafeInteger(amount) || amount < MIN || amount % 2000 !== 0 || amount > 100000000) fail(`Số tiền rút tối thiểu ${MIN.toLocaleString('vi-VN')}đ và phải là bội số của 2.000đ.`);

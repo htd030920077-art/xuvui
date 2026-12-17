@@ -1,15 +1,49 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { epoch, terrain, ore, start, stats, apply, validChat, validName } from '../public/mine-core.js';
+import {
+  epoch,
+  terrain,
+  ore,
+  seenCave,
+  cave,
+  start,
+  stats,
+  apply,
+  validChat,
+  validName,
+} from '../public/mine-core.js';
 import { scene, world, lightMap } from '../public/mine-world.js';
 
 test('Each board has 6500 solids, 260 open cells and an unbreakable floor', () => {
   for (const seed of [0, 3, 18, 281, 9999]) {
     const freq = Array(8).fill(0);
     for (let i = 0; i < 6800; i++) freq[ore(seed, i) + 1]++;
-    assert.deepEqual(freq, [260, 5200, 520, 390, 227, 130, 33, 40]);
+    assert.equal(freq[0], 260);
+    assert.equal(freq[7], 40);
+    assert.ok(freq[6] <= 1);
+    for (const [type, floor] of [
+      [3, 130],
+      [4, 150],
+      [5, 162],
+    ])
+      for (let i = 0; i < 40 * (floor - 1); i++) assert.notEqual(ore(seed, i), type);
     assert.throws(() => apply({ ...start('An', seed, 0), pick: 2 }, 'dig', 6760, 100));
   }
+});
+test('Unvisited caves stay behind stone until mining reaches a true edge', () => {
+  const p = start('An', 0, 0),
+    at = cave(0, 0);
+  assert.equal(seenCave(p, at), false);
+  p.dug[at - 1] = true;
+  assert.equal(seenCave(p, at), false);
+  p.dug[at - 40] = true;
+  assert.equal(seenCave(p, at + 124), true);
+});
+test('Rainbow is optional and sells for 3000 coins', () => {
+  const p = { ...start('An', 4, 0), pick: 2 };
+  assert.equal(ore(4, 6441), 5);
+  assert.equal(apply(apply(p, 'dig', 6441, 0), 'sell', 5, 1).coins, 3000);
+  assert.ok(!Array.from({ length: 6760 }, (_, i) => ore(1, i)).includes(5));
 });
 test('Room and time isolate terrain and a new epoch returns everybody to camp', () => {
   const round = epoch(1199999);
