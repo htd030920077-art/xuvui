@@ -77,7 +77,7 @@ test('accounts, archived data and withdrawals',async t=>{
     });
     await t.test('referrals, private data and logout',async()=>{
       const friend=await req('/api/register',{username:'friend',name:'Bạn Gà',password:'farm-password',referrer:id});assert.equal(friend.status,200);
-      const s=(await req('/api/state',undefined,cookie)).body;assert.equal(s.friendCount,1);assert.equal(s.friends[0].display_name,'Bạn Gà');assert.equal(s.user.password,undefined);assert.equal(s.user.salt,undefined);
+      const s=(await req('/api/state',undefined,cookie)).body;assert.equal(s.friendCount,1);assert.equal(s.user.coins,10);assert.equal(s.friends[0].display_name,'Bạn Gà');assert.equal(s.user.password,undefined);assert.equal(s.user.salt,undefined);
       for(const route of ['/data/farm.sqlite','/server.mjs','/admin-bimat-vcl.html','/.env','/public/../server.mjs'])assert.equal((await fetch(base+route)).status,404);
       const cross=await fetch(base+'/api/collect',{method:'POST',headers:{'Content-Type':'application/json',Cookie:cookie,Origin:'https://attacker.invalid'},body:'{}'});assert.equal(cross.status,403);
       await req('/api/logout',{},cookie);assert.equal((await req('/api/state',undefined,cookie)).status,401);

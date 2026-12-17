@@ -17,7 +17,7 @@ import {
   times,
   revealed,
 } from './mine-core.js?v=10';
-import { mineStore } from './mine-store.js?v=10';
+import { mineStore } from './mine-store.js?v=11';
 import { world, monsters } from './mine-world.js?v=10';
 import { draw, icon, shops, npcs } from './mine-art.js?v=10';
 
@@ -523,7 +523,7 @@ export function mountMine(root, cloud, login, refresh, signed) {
   function timers() {
     for (const t of offers)
       if (t.status === 'waiting') {
-        const left = Math.ceil((t.at.toMillis() + 10000 - time()) / 1000),
+        const left = Math.ceil(((t.at?.toMillis() ?? time()) + 10000 - time()) / 1000),
           timer = $('#deal-' + t.id);
         const quick = $('#quick-' + t.id);
         if (quick) quick.textContent = left > 0 ? left + ' giây ' : 'Đang chờ hoàn tất ';

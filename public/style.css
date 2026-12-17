@@ -285,3 +285,8 @@ body.in-pit :is(.sidebar,.topbar,.main-footer,#service-notice,#toast),#view-mine
 }
 .setup-retry{margin-left:10px;background:white;border:1px solid #d8cda9;border-radius:7px;padding:5px 9px;color:#8c7542;font-size:11px}
 .notice p{display:inline}
+
+#view-friends .wallet-grid { align-items: start; }
+#view-friends .panel { min-width: 0; overflow-wrap: anywhere; }
+#invite-link { width: 100%; margin: 12px 0; }
+#share-invite { margin-top: 10px; }

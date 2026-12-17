@@ -94,25 +94,46 @@ service cloud.firestore {
         && farm.updatedAt == request.time && farm.lastAction.eventId == id
         && farm.lastAction.kind == e.kind;
     }
+    function referralPair(host,guest) {
+      let link = /databases/$(database)/documents/chickenFriends/$(host)/users/$(guest);
+      return host != guest && get(playerPath(guest)).data.referrer == ''
+        && getAfter(playerPath(guest)).data.referrer == host
+        && !exists(link) && getAfter(link).data.createdAt == request.time;
+    }
+    function acceptInvite(n,p,guest) {
+      let host = n.referrer;
+      return changedOnly(n,p,['referrer']) && host is string && host.matches('^[A-Za-z0-9_-]{6,128}$')
+        && referralPair(host,guest)
+        && getAfter(playerPath(host)).data.lastAction.kind == 'referral'
+        && getAfter(playerPath(host)).data.coins == get(playerPath(host)).data.coins + 10;
+    }
+    function rewardInvite(n,p,host) {
+      return n.lastAction.kind == 'referral' && changedOnly(n,p,['coins','updatedAt','lastAction'])
+        && n.coins == p.coins + 10 && common(n,host)
+        && referralPair(host,request.auth.uid);
+    }
     match /chickenFarms/{uid} {
       allow get: if owner(uid) || admin();
       allow create: if owner(uid) && initial(request.resource.data,uid);
+      allow update: if owner(uid) && request.resource.data.referrer != resource.data.referrer
+        && acceptInvite(request.resource.data,resource.data,uid);
+      allow update: if google() && rewardInvite(request.resource.data,resource.data,uid);
       allow update: if google() && (request.resource.data.lastAction.kind in ['paid','refund']
         ? (admin() && review(request.resource.data,resource.data,uid))
         : (request.auth.uid == uid && userUpdate(request.resource.data,resource.data,uid)));
       match /events/{id} {
         allow read: if owner(uid) || admin();
-        allow create: if (owner(uid) || admin()) && eventOK(uid,id,request.resource.data);
+        allow create: if (owner(uid) || admin() || (google() && request.resource.data.kind == 'referral' && referralPair(uid,request.auth.uid))) && eventOK(uid,id,request.resource.data);
       }
     }
 
-    // 4. Lời mời chỉ ghi khi tài khoản được tạo, không cộng xu giới thiệu.
+    // 4. Mỗi tài khoản chỉ có một người mời.
     match /chickenFriends/{referrer}/users/{uid} {
       allow read: if owner(referrer);
       allow create: if owner(uid)
         && keys(request.resource.data,['displayName','createdAt']) && request.resource.data.createdAt == request.time
         && request.resource.data.displayName is string && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 80
-        && getAfter(playerPath(uid)).data.referrer == referrer && getAfter(playerPath(uid)).data.createdAt == request.time;
+        && referralPair(referrer,uid);
       allow update,delete: if false;
     }
 

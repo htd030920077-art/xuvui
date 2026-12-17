@@ -1,3 +1,4 @@
+import { mineStore } from '../public/mine-store.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -178,4 +179,27 @@ test('Daylight fades along shafts and more quickly around bends. Torches reach f
   n = apply(n, 'buy', 6, 0);
   n = apply(n, 'torch', 800, 0);
   assert.equal(n.bag[6], undefined);
+});
+
+test('room heartbeat tolerates an unresolved server timestamp and keeps updating', async t => {
+  t.mock.timers.enable({apis:['setInterval']});
+  let updates = 0;
+  const errors = [];
+  const sdk = {
+    doc: () => ({}), collection: () => ({}), where: () => ({}), query: () => ({}),
+    FieldPath: class {}, Timestamp: {fromMillis: value => value},
+    serverTimestamp: () => null, onSnapshot: () => () => {},
+    updateDoc: async () => { updates++; },
+    getDocFromServer: async () => ({data: () => ({members:{me:null}})})
+  };
+  const store = mineStore({sdk,uid:'me'});
+  const stop = store.listen(() => {}, error => errors.push(error));
+  for (let i = 0; i < 3; i++) {
+    t.mock.timers.tick(35000);
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  stop();
+  assert.equal(updates,3);
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(store.active({me:null,other:{toMillis:Date.now}}),['other']);
 });

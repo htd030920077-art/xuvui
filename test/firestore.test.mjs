@@ -48,11 +48,17 @@ test('Firestore enforces mining, community and wallet permissions',async t=>{
       state=await api.request('withdraw',{amount:4000,bank:'VCB',account:'0123456789',holder:'A B'});const paid=state.withdrawals.find(w=>w.status==='pending');
       await admin.reviewWithdrawal(paid.id,'paid','BANK-TRANSFER-001');state=await api.request('state');assert.equal(state.user.coins,60000);assert.equal(state.withdrawals.find(w=>w.id===paid.id).status,'paid');
     });
-    await t.test('referral only at account creation, safe reload and no repeated welcome gift',async()=>{
+    await t.test('referral on first link visit, safe reload and no repeated welcome gift',async()=>{
       const {api:friend}=await farm('friend-user');await friend.load('farmer-main');
       assert.equal((await api.request('state')).friendCount,1);
       await friend.load('farmer-main');assert.equal((await api.request('state')).friendCount,1);
-      const restored=await createFirestoreFarm(user('farmer-main'),{db,sdk});state=await restored.load();assert.equal(state.user.coins,60000);
+      const restored=await createFirestoreFarm(user('farmer-main'),{db,sdk});state=await restored.load();assert.equal(state.user.coins,60010);
+      assert.equal(state.ledger[0].kind,'referral');
+      const other=await farm('other-friend');
+      await other.api.load();
+      await other.api.load('other-friend');
+      await other.api.load('farmer-main');
+      assert.equal((await api.request('state')).user.coins,60020);
     });
 
     await t.test('Mine inventory, money, chat and timed two-party exchange',async()=>{

@@ -23,13 +23,13 @@ export async function createFirestoreFarm(user, injected = {}) {
       getDoc(playerRef),getDoc(settingsRef),
       getDocs(query(collection(playerRef,'events'),orderBy('createdAt','desc'),limit(30))),
       getDocs(query(withdrawalsRef,where('userId','==',user.uid))),
-      getDocs(query(collection(db,'chickenFriends',user.uid,'users'),orderBy('createdAt','desc'),limit(50)))
+      getDocs(query(collection(db,'chickenFriends',user.uid,'users'),orderBy('createdAt','desc')))
     ]);
     if(!p.exists())fail('Chưa có ví. Hãy đăng nhập lại.');
     cached=p.data();settings=s.exists()?s.data():{};
-    history=h.docs.map(d=>({...d.data(),created_at:d.data().createdAt.toMillis()}));
-    withdrawals=w.docs.map(d=>({id:d.id,...d.data(),created_at:d.data().createdAt.toMillis()})).sort((a,b)=>b.created_at-a.created_at).slice(0,30);
-    friends=f.docs.map(d=>({display_name:d.data().displayName,created_at:d.data().createdAt.toMillis()}));
+    history=h.docs.map(d=>({...d.data(),created_at:d.data().createdAt?.toMillis() ?? 0}));
+    withdrawals=w.docs.map(d=>({id:d.id,...d.data(),created_at:d.data().createdAt?.toMillis() ?? 0})).sort((a,b)=>b.created_at-a.created_at).slice(0,30);
+    friends=f.docs.map(d=>({display_name:d.data().displayName,created_at:d.data().createdAt?.toMillis() ?? 0}));
     return envelope();
   }
   async function load(referrer = '') {
@@ -37,12 +37,31 @@ export async function createFirestoreFarm(user, injected = {}) {
     await runTransaction(db,async tx=>{
       const p=await tx.get(playerRef);
       if(p.exists())return;
-      const referral=typeof referrer==='string' && referrer.length>=6 && referrer.length<=128 && referrer!==user.uid && /^[a-zA-Z0-9_-]+$/.test(referrer) ? referrer : '';
-      const initial={schema:2,coins:0,activeWithdrawal:'',referrer:referral,createdAt:serverTimestamp(),updatedAt:serverTimestamp(),lastAction:{kind:'welcome',henId:'0',cycles:0,eventId:eventRef.id,withdrawalId:''}};
+      const initial={schema:2,coins:0,activeWithdrawal:'',referrer:'',createdAt:serverTimestamp(),updatedAt:serverTimestamp(),lastAction:{kind:'welcome',henId:'0',cycles:0,eventId:eventRef.id,withdrawalId:''}};
       tx.set(playerRef,initial);
       tx.set(eventRef,{kind:'welcome',coins:0,note:'Mở ví Xu Vui',createdAt:serverTimestamp()});
-      if(referral)tx.set(doc(db,'chickenFriends',referral,'users',user.uid),{displayName:(user.displayName || 'Thợ mỏ').slice(0,80),createdAt:serverTimestamp()});
     });
+    if (typeof referrer === 'string' && /^[a-zA-Z0-9_-]{6,128}$/.test(referrer) && referrer !== user.uid) {
+      const inviter = doc(db,'chickenFarms',referrer);
+      const reward = doc(collection(inviter,'events'));
+      const friend = doc(db,'chickenFriends',referrer,'users',user.uid);
+      try {
+        await runTransaction(db,async tx=>{
+          if ((await tx.get(playerRef)).data().referrer) return;
+          tx.update(playerRef,{referrer});
+          tx.set(friend,{displayName:(user.displayName || 'Thợ mỏ').slice(0,80),createdAt:serverTimestamp()});
+          tx.update(inviter,{
+            coins:sdk.increment(10),updatedAt:serverTimestamp(),
+            lastAction:{kind:'referral',henId:'0',cycles:0,eventId:reward.id,withdrawalId:''}
+          });
+          tx.set(reward,{kind:'referral',coins:10,note:'Mời bạn tham gia Xu Vui',createdAt:serverTimestamp()});
+        });
+      } catch (error) {
+        // An expired or invalid link must not prevent wallet access.
+        if (!['permission-denied','not-found'].includes(error.code)) throw error;
+        return {...await readState(),inviteFailed:true};
+      }
+    }
     return readState();
   }
   async function perform(kind, data = {}) {
@@ -80,7 +99,7 @@ export async function createFirestoreFarm(user, injected = {}) {
   }
   async function listWithdrawals() {
     const result=await getDocs(query(withdrawalsRef,orderBy('createdAt','desc'),limit(200)));
-    return result.docs.map(d=>({id:d.id,...d.data(),created_at:d.data().createdAt.toMillis()}));
+    return result.docs.map(d=>({id:d.id,...d.data(),created_at:d.data().createdAt?.toMillis() ?? 0}));
   }
   async function reviewWithdrawal(id,status,reference) {
     if(!['paid','rejected'].includes(status) || typeof reference!=='string' || reference.trim().length<3)fail('Chọn trạng thái và nhập mã giao dịch / lý do.');

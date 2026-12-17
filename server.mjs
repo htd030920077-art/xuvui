@@ -47,12 +47,23 @@ const all = (sql, ...args) => db.prepare(sql).all(...args);
 function fail(message, status = 400) { throw Object.assign(new Error(message), { status }); }
 function tx(fn) { db.exec('BEGIN IMMEDIATE'); try { const result = fn(); db.exec('COMMIT'); return result; } catch (e) { db.exec('ROLLBACK'); throw e; } }
 function ledger(id, kind, coins, note, now = Date.now()) { run('INSERT INTO ledger(user_id,kind,coins,note,created_at) VALUES(?,?,?,?,?)', id, kind, coins, note, now); }
+function invite(id, value) {
+  const referrer = Number(value);
+  if (!Number.isSafeInteger(referrer) || referrer <= 0 || referrer === id) return;
+  tx(() => {
+    if (!get('SELECT id FROM users WHERE id=?',referrer)) return;
+    const result = run('UPDATE users SET referrer=? WHERE id=? AND referrer IS NULL',referrer,id);
+    if (!result.changes) return;
+    run('UPDATE users SET coins=coins+10 WHERE id=?',referrer);
+    ledger(referrer,'referral',10,'Mời bạn tham gia Xu Vui');
+  });
+}
 function state(id) {
   return tx(() => {
     const u = get('SELECT u.id,u.username,u.display_name,u.coins,u.eggs,u.nests,u.created_at,u.capacity,u.next_expansion_cost,g.email FROM users u LEFT JOIN google_accounts g ON g.user_id=u.id WHERE u.id=?', id);
     const chickens = all('SELECT id,last_laid,level,pending_eggs FROM chickens WHERE user_id=? ORDER BY id', id).map(c => ({...c, archived:true}));
     u.eggs = chickens.reduce((total,c) => total+c.pending_eggs,0);
-    return { user: u, chickens, ledger: all('SELECT kind,coins,note,created_at FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 30', id), withdrawals: all('SELECT id,amount,bank,account,holder,status,reference,created_at FROM withdrawals WHERE user_id=? ORDER BY id DESC LIMIT 30', id), friends: all('SELECT display_name,created_at FROM users WHERE referrer=? ORDER BY id DESC LIMIT 50', id), friendCount: get('SELECT count(*) AS n FROM users WHERE referrer=?', id).n, serverTime: Date.now(), config: { coinsPerVnd: 10, minWithdraw: MIN, withdrawStep: 2000, withdrawalsEnabled } };
+    return { user: u, chickens, ledger: all('SELECT kind,coins,note,created_at FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 30', id), withdrawals: all('SELECT id,amount,bank,account,holder,status,reference,created_at FROM withdrawals WHERE user_id=? ORDER BY id DESC LIMIT 30', id), friends: all('SELECT display_name,created_at FROM users WHERE referrer=? ORDER BY id DESC', id), friendCount: get('SELECT count(*) AS n FROM users WHERE referrer=?', id).n, serverTime: Date.now(), config: { coinsPerVnd: 10, minWithdraw: MIN, withdrawStep: 2000, withdrawalsEnabled } };
   });
 }
 const attempts = new Map();
@@ -112,15 +123,15 @@ const server = http.createServer(async (req, res) => {
         const existing = get('SELECT user_id FROM google_accounts WHERE firebase_uid=?',identity.uid);
         if (existing) { run('UPDATE google_accounts SET email=? WHERE firebase_uid=?',identity.email,identity.uid); return existing.user_id; }
         const now = Date.now(), salt = randomBytes(16).toString('hex');
-        const referrer = Number.isSafeInteger(Number(b.referrer)) ? get('SELECT id FROM users WHERE id=?',Number(b.referrer))?.id : null;
         // Namespace cannot be registered using the legacy username form.
         const username = `google:${hash(identity.uid)}`;
-        const r = run('INSERT INTO users(username,display_name,password,salt,referrer,created_at) VALUES(?,?,?,?,?,?)', username, identity.name || 'Nhà nông Google', randomBytes(64).toString('hex'), salt, referrer || null, now);
+        const r = run('INSERT INTO users(username,display_name,password,salt,referrer,created_at) VALUES(?,?,?,?,?,?)', username, identity.name || 'Nhà nông Google', randomBytes(64).toString('hex'), salt, null, now);
         const userId = Number(r.lastInsertRowid);
         run('INSERT INTO google_accounts(firebase_uid,user_id,email) VALUES(?,?,?)',identity.uid,userId,identity.email);
         ledger(userId,'gift',0,'Mở ví Xu Vui',now);
         return userId;
       });
+      invite(id,b.referrer);
       return send(200,state(id),{'Set-Cookie':issueSession(id)});
     }
     if (req.method === 'POST' && ['/api/register','/api/login'].includes(url.pathname)) {
@@ -134,9 +145,8 @@ const server = http.createServer(async (req, res) => {
         const name = textInput(b.name,2,40,'Tên hiển thị');
         id = tx(() => {
           if (get('SELECT id FROM users WHERE username=?',username)) fail('Tên đăng nhập đã được sử dụng.');
-          const referrer = Number.isSafeInteger(Number(b.referrer)) ? get('SELECT id FROM users WHERE id=?',Number(b.referrer))?.id : null;
           const salt = randomBytes(16).toString('hex'), now = Date.now();
-          const r = run('INSERT INTO users(username,display_name,password,salt,referrer,created_at) VALUES(?,?,?,?,?,?)',username,name,scryptSync(b.password,salt,64).toString('hex'),salt,referrer || null,now);
+          const r = run('INSERT INTO users(username,display_name,password,salt,referrer,created_at) VALUES(?,?,?,?,?,?)',username,name,scryptSync(b.password,salt,64).toString('hex'),salt,null,now);
           const newId = Number(r.lastInsertRowid);
           ledger(newId,'gift',0,'Mở ví Xu Vui',now);
           return newId;
@@ -147,6 +157,7 @@ const server = http.createServer(async (req, res) => {
         if (!u || !safeEqual(derived,u.password)) fail('Tên đăng nhập hoặc mật khẩu chưa đúng.',401);
         id = u.id;
       }
+      invite(id,b.referrer);
       return send(200,state(id),{'Set-Cookie':issueSession(id)});
     }
     if (url.pathname.startsWith('/api/admin/')) {
@@ -168,6 +179,10 @@ const server = http.createServer(async (req, res) => {
       return send(404,{error:'Không tìm thấy API.'});
     }
     const id = authenticate(req);
+    if (req.method === 'POST' && url.pathname === '/api/invite') {
+      invite(id,(await body(req)).referrer);
+      return send(200,state(id));
+    }
     if (req.method === 'GET' && url.pathname === '/api/state') return send(200,state(id));
     if (req.method !== 'POST') return send(404,{error:'Không tìm thấy API.'});
     const b = await body(req);

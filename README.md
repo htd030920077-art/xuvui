@@ -61,7 +61,7 @@ Mặc định rút tiền **đóng** cho tới khi chủ trang đã bố trí ng
 
 Gửi lệnh tạm giữ xu và tạo trạng thái `pending`. Mỗi tài khoản chỉ có một lệnh chờ. Các thao tác xác nhận/hoàn xu được ghi cùng giao dịch Firestore và lịch sử; lệnh không thể xử lý lần hai. Không sửa tay trạng thái lệnh bằng Console, vì Console bỏ qua rules và không tự hoàn xu.
 
-Danh mục 70 ngân hàng/ngân hàng số/chi nhánh tại Việt Nam lưu trong `public/banks.json`, lấy từ danh mục VietQR `https://api.vietqr.io/v2/banks`, đã loại ví điện tử/công ty tài chính. Cần cập nhật danh mục và danh sách mã trong rules nếu ngân hàng thay đổi. Danh mục không đồng nghĩa đã tích hợp chuyển khoản với từng ngân hàng. Liên kết giới thiệu ghi nhận bạn bè; không trả thưởng giới thiệu.
+Danh mục 70 ngân hàng/ngân hàng số/chi nhánh tại Việt Nam lưu trong `public/banks.json`, lấy từ danh mục VietQR `https://api.vietqr.io/v2/banks`, đã loại ví điện tử/công ty tài chính. Cần cập nhật danh mục và danh sách mã trong rules nếu ngân hàng thay đổi. Danh mục không đồng nghĩa đã tích hợp chuyển khoản với từng ngân hàng. Mục Bạn bè tạo link ?ref=ID. Khi người nhận mở link, hệ thống tự ghi nhận theo tài khoản đang đăng nhập hoặc lưu link đến lúc đăng nhập. Mỗi tài khoản chỉ được tính một lần, người mời nhận 10 xu.
 
 ## Backend Node tùy chọn
 

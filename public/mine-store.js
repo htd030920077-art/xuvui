@@ -33,7 +33,12 @@ export function mineStore({ db, sdk: s, uid }) {
   let current = '',
     offset = 0;
   const now = () => Date.now() + offset;
-  const expired = (at) => at.toMillis() + LEASE <= now();
+  const expired = (at) => (at?.toMillis?.() ?? 0) + LEASE <= now();
+  function syncClock(snapshot, before) {
+    const stamp = snapshot.data({ serverTimestamps: 'previous' })?.members?.[uid];
+    if (stamp?.toMillis && !snapshot.metadata?.hasPendingWrites)
+      offset = stamp.toMillis() - (before + Date.now()) / 2;
+  }
   const active = (members) => Object.keys(members).filter((id) => !expired(members[id]));
   let base = 0,
     host = '';
@@ -83,10 +88,11 @@ export function mineStore({ db, sdk: s, uid }) {
     current = room;
     session = token;
     cached = [];
-    const info = (await s.getDocFromServer(ref)).data();
+    const snapshot = await s.getDocFromServer(ref);
+    const info = snapshot.data();
     base = info.seed;
     host = info.name;
-    offset = info.members[uid].toMillis() - (before + Date.now()) / 2;
+    syncClock(snapshot, before);
     return epoch(now());
   }
   async function leave() {
@@ -120,7 +126,7 @@ export function mineStore({ db, sdk: s, uid }) {
       watch(
         ref,
         (d) => {
-          members = d.data()?.members ?? {};
+          members = d.data({ serverTimestamps: 'previous' })?.members ?? {};
           emit();
         },
         err,
@@ -142,17 +148,24 @@ export function mineStore({ db, sdk: s, uid }) {
         err,
       ),
     ];
+    let stopped = false;
+    let updating = false;
     const timer = setInterval(async () => {
+      if (updating) return;
+      updating = true;
       try {
         const t = Date.now();
         await s.updateDoc(ref, new s.FieldPath('members', uid), time(), 'remove', '');
         const snap = await s.getDocFromServer(ref);
-        offset = snap.data().members[uid].toMillis() - (t + Date.now()) / 2;
+        if (!stopped) syncClock(snap, t);
       } catch (e) {
-        err(e);
+        if (!stopped && !['unavailable', 'deadline-exceeded'].includes(e.code)) err(e);
+      } finally {
+        updating = false;
       }
     }, 35000);
     return () => {
+      stopped = true;
       clearInterval(timer);
       stops.forEach((stop) => stop());
     };
@@ -359,7 +372,7 @@ export function mineStore({ db, sdk: s, uid }) {
   const hall = ref('mineLobby', 'main'),
     limit = ref('minerChatLimits', uid);
   let joined = null;
-  const alive = (entry) => entry && entry.at.toMillis() + 300000 > now();
+  const alive = (entry) => entry?.at && entry.at.toMillis() + 300000 > now();
   async function enterLobby() {
     const sent = await read(limit);
     await s.runTransaction(db, async (tx) => {
@@ -376,7 +389,7 @@ export function mineStore({ db, sdk: s, uid }) {
     });
     const data = (await s.getDocFromServer(hall)).data();
     joined = data.members[uid].joined;
-    return { joined, members: data.members, last: sent?.at.toMillis() || 0 };
+    return { joined, members: data.members, last: sent?.at?.toMillis() || 0 };
   }
   const lobbyMembers = (fn, err) => watch(hall, (d) => fn(d.data()?.members || {}), err);
   async function touchLobby() {

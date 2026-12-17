@@ -1,10 +1,29 @@
 import { initializeAdvertising } from './advertising.js';
-import { createFirestoreFarm } from './firestore-farm.js?v=10';
+import { createFirestoreFarm } from './firestore-farm.js?v=11';
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n || 0).toLocaleString('vi-VN');
 const date = n => new Date(n).toLocaleDateString('vi-VN');
-const labels = {home:'Trang chủ',mine:'Mỏ khoáng sản',wallet:'Ví tiền',profile:'Tôi'};
+const labels = {home:'Trang chủ',friends:'Bạn bè',mine:'Mỏ khoáng sản',wallet:'Ví tiền',profile:'Tôi'};
 let state = null, page = 'home', authMode = 'register', afterAuth = null, timeOffset = 0, bankList = [], pendingWithdrawal = null, refreshing = false;
+let pendingInvite = new URLSearchParams(location.search).get('ref');
+if (!/^[A-Za-z0-9_-]{1,128}$/.test(pendingInvite || '')) pendingInvite = '';
+try {
+  if (pendingInvite) localStorage.setItem('xv-invite', pendingInvite);
+  else pendingInvite = localStorage.getItem('xv-invite') || '';
+} catch {}
+function completeInvite(value) {
+  if (pendingInvite) {
+    if (value.inviteFailed) toast('Chưa ghi nhận được link mời. Vui lòng thử lại sau.');
+    else {
+      pendingInvite = '';
+      try { localStorage.removeItem('xv-invite'); } catch {}
+      const url = new URL(location.href);
+      url.searchParams.delete('ref');
+      history.replaceState(null,'',url);
+    }
+  }
+  setState(value);
+}
 let toastTimer;
 let backendUnavailable = false;
 let farmBackend = null, connectingFarm = false;
@@ -48,17 +67,18 @@ async function syncMine(){
    return
  }
  try{
- const {mountMine}=await import('./mine.js?v=10');
+ const {mountMine}=await import('./mine.js?v=11');
  if(key===mineKey)stopMine=mountMine(root,farmBackend?.mine,()=>askAuth(()=>go(location.hash.slice(1))),async()=>{const backend=farmBackend;if(backend){const value=await backend.request('state');if(backend===farmBackend)setState(value)}},!!googleUser);
  }catch(e){root.textContent='Không tải được mỏ. Vui lòng tải lại trang.';console.error(e)}
 }
 function navigate() {
-  if(location.hash==='#friends'){location.replace('#mine?friends');return} page=location.hash.slice(1).split('?')[0] || 'home'; if(!Object.hasOwn(labels,page)) page='home';
+  page=location.hash.slice(1).split('?')[0] || 'home'; if(!Object.hasOwn(labels,page)) page='home';
   document.querySelectorAll('.view').forEach(el => el.hidden = el.id !== `view-${page}`);
   document.querySelectorAll('[data-nav]').forEach(el => { const active = el.dataset.nav === (page==='mine' ? 'home' : page); el.classList.toggle('active',active); if (active) el.setAttribute('aria-current','page'); else el.removeAttribute('aria-current'); });
   $('page-label').textContent=labels[page];
   document.title=`${labels[page]} — Xu Vui`;
-  if (['wallet','profile'].includes(page) && !state && !(page==='profile' && googleUser)) { if (googleUser) toast('Ví chưa kết nối.'); else askAuth(null); }
+  if (['wallet','profile','friends'].includes(page) && !state && !(page==='profile' && googleUser)) { if (googleUser) toast('Ví chưa kết nối.'); else askAuth(null); }
+  if(page==='friends' && state)refresh();
   syncMine();
   window.scrollTo(0,0);
 }
@@ -77,6 +97,15 @@ function render() {
   $('withdraw-notice').textContent = config.withdrawalsEnabled ? `Rút từ ${fmt(config.minWithdraw)} VNĐ, theo bội số 2.000 VNĐ. Mỗi 2.000 VNĐ cần 20.000 xu. Chỉ một lệnh chờ duyệt tại một thời điểm.` : 'Cổng rút tiền chưa mở: chủ trang đang thiết lập chi trả ngân hàng. Quy định: tối thiểu 2.000 VNĐ, số tiền là bội số 2.000 VNĐ; mỗi 2.000 VNĐ cần 20.000 xu.';
   $('profile-username').textContent=u?.email || googleUser?.email || (u ? `@${u.username}` : '');
   $('joined-date').textContent=u ? date(u.created_at) : googleUser?.metadata?.creationTime ? date(googleUser.metadata.creationTime) : '—'; $('farmer-id').textContent=u ? (state.provider==='firestore' ? u.id : `XV${String(u.id).padStart(6,'0')}`) : googleUser?.uid || '—';
+  const link = new URL(location.pathname,location.origin);
+  if (u) link.searchParams.set('ref',u.id);
+  $('invite-link').value = u ? link.href : '';
+  $('invite-count').textContent = fmt(state?.friendCount);
+  const invited = $('invite-list');
+  invited.replaceChildren();
+  if (!state?.friends?.length) empty(invited,'♧','Bạn chưa mời ai.');
+  for (const friend of state?.friends || [])
+    invited.append(listRow(friend.display_name,date(friend.created_at),''));
   const ledger=$('ledger-list'); ledger.replaceChildren();
   if (!state?.ledger.length) empty(ledger,'🧺','Giao dịch ví và mỏ sẽ xuất hiện ở đây.');
   else for (const l of state.ledger) { const row=listRow(l.note,`${date(l.created_at)} · ${new Date(l.created_at).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})}`,l.coins ? `${l.coins > 0 ? '+' : ''}${fmt(l.coins)} xu` : '—',l.coins>0); if(l.coins<0) row.lastChild.className='negative'; ledger.append(row); }
@@ -93,9 +122,25 @@ async function refresh() {
   finally { setTimeout(()=>refreshing=false,5000); }
 }
 window.addEventListener('hashchange',navigate);
-document.querySelector('[data-nav="friends"]').onclick=e=>{
- if(!googleUser&&backendUnavailable){e.preventDefault();askAuth(()=>go('mine?friends'))}
-};
+$('copy-invite').onclick=()=>requireAccount(async()=>{
+  const input = $('invite-link');
+  try {
+    await navigator.clipboard.writeText(input.value);
+    toast('Đã sao chép link mời.');
+  } catch {
+    input.focus();
+    input.select();
+    toast('Hãy sao chép link đã chọn.');
+  }
+});
+$('share-invite').hidden = !navigator.share;
+$('share-invite').onclick=()=>requireAccount(async()=>{
+  try {
+    await navigator.share({title:'Xu Vui',text:'Cùng mình chơi Xu Vui nhé!',url:$('invite-link').value});
+  } catch (error) {
+    if(error.name !== 'AbortError') toast('Hãy sao chép link để gửi cho bạn bè.');
+  }
+});
 document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.action.startsWith('mine')){
   if(b.dataset.action.includes('?')&&!googleUser&&backendUnavailable)return askAuth(()=>go(b.dataset.action));
   const full=document.documentElement.requestFullscreen?.({navigationUI:'hide'})
@@ -106,7 +151,7 @@ document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click
 $('account-button').onclick=()=>{if(state || googleUser)go('profile');else askAuth(()=>go('profile'));};
 function switchAuth(mode) { authMode=mode; $('name-field').hidden=mode==='login'; $('display-name').required=mode==='register'; $('register-tab').classList.toggle('selected',mode==='register'); $('login-tab').classList.toggle('selected',mode==='login'); $('password').autocomplete=mode==='register'?'new-password':'current-password'; $('auth-submit').textContent=mode==='register'?'Tạo tài khoản miễn phí →':'Đăng nhập →'; $('auth-error').textContent=''; $('auth-title').textContent=mode==='register'?'Chào mừng đến Xu Vui':'Chào mừng bạn trở lại'; $('auth-subtitle').textContent=mode==='register'?'Đăng ký miễn phí để lưu tiến trình.':'Đăng nhập để tiếp tục chơi.'; }
 $('register-tab').onclick=()=>switchAuth('register'); $('login-tab').onclick=()=>switchAuth('login');
-$('auth-form').onsubmit=async e=>{e.preventDefault();const b=$('auth-submit');b.disabled=true;$('auth-error').textContent='';try{const data=Object.fromEntries(new FormData(e.target));data.referrer=new URLSearchParams(location.search).get('ref');setState(await api(authMode,data));$('auth-dialog').close();$('auth-form').reset();toast(authMode==='register'?'Tạo tài khoản thành công!':'Chào mừng bạn trở lại!');const next=afterAuth;afterAuth=null;if(next)next();}catch(error){$('auth-error').textContent=error.message;}finally{b.disabled=false;}};
+$('auth-form').onsubmit=async e=>{e.preventDefault();const b=$('auth-submit');b.disabled=true;$('auth-error').textContent='';try{const data=Object.fromEntries(new FormData(e.target));data.referrer=pendingInvite;completeInvite(await api(authMode,data));$('auth-dialog').close();$('auth-form').reset();toast(authMode==='register'?'Tạo tài khoản thành công!':'Chào mừng bạn trở lại!');const next=afterAuth;afterAuth=null;if(next)next();}catch(error){$('auth-error').textContent=error.message;}finally{b.disabled=false;}};
 $('logout').onclick=async()=>{const b=$('logout');b.disabled=true;try{if(state && !farmBackend)await api('logout',{});if(googleAuth)await googleAuth.signOut();googleUser=null;state=null;farmBackend=null;afterAuth=null;render();go('home');toast('Đã đăng xuất. Hẹn gặp lại bạn!');}catch(e){toast(e.message);}finally{b.disabled=false;}};
 $('withdraw-amount').oninput=()=>{$('withdraw-cost').textContent=`Cần ${fmt(Number($('withdraw-amount').value)*10)} xu · Số dư ${fmt(state?.user.coins)} xu`;};
 $('withdraw-form').onsubmit=e=>{e.preventDefault();requireAccount(()=>{const data=Object.fromEntries(new FormData(e.target));data.amount=Number(data.amount);if(data.amount<state.config.minWithdraw || data.amount%2000!==0)return toast('Rút từ 2.000 VNĐ và phải là bội số của 2.000 VNĐ.');if(data.amount*10>state.user.coins)return toast('Bạn chưa đủ xu để rút số tiền này.');pendingWithdrawal=data;$('withdraw-summary').textContent=`${fmt(data.amount)} VNĐ = ${fmt(data.amount*10)} xu\nNgân hàng: ${bankList.find(b=>b.code===data.bank)?.shortName || data.bank}\nTài khoản: ${data.account}\nNgười nhận: ${data.holder}`;$('withdraw-error').textContent='';$('withdraw-confirm').showModal();});};
@@ -127,14 +172,14 @@ async function loadGoogleAuth() {
 async function connectGoogleFarm(user) {
   if(connectingFarm)return;
   connectingFarm=true;setupNotice('Đang kết nối trò chơi…');$('service-notice').querySelector('button').disabled=true;
-  try{const backend=await createFirestoreFarm(user);const value=await backend.load(new URLSearchParams(location.search).get('ref') || '');if(googleUser?.uid!==user.uid)return;farmBackend=backend;setState(value);$('service-notice').hidden=true;}
+  try{const backend=await createFirestoreFarm(user);const value=await backend.load(pendingInvite || '');if(googleUser?.uid!==user.uid)return;farmBackend=backend;completeInvite(value);$('service-notice').hidden=true;}
   catch(error){if(googleUser?.uid!==user.uid)return;farmBackend=null;state=null;setupNotice(farmError(error));render();}
   finally{connectingFarm=false;}
 }
 async function acceptGoogleUser(user, restoring = false) {
   googleUser=user;
   if(backendUnavailable)await connectGoogleFarm(user);
-  else setState(await api('google',{idToken:await user.getIdToken(),referrer:new URLSearchParams(location.search).get('ref')}));
+  else completeInvite(await api('google',{idToken:await user.getIdToken(),referrer:pendingInvite}));
   render();
   if ($('auth-dialog').open) $('auth-dialog').close();
   if (!restoring) {
@@ -160,7 +205,10 @@ async function init(){
   render();
   const googleReady=loadGoogleAuth();
   try { const res=await fetch(new URL('./public/banks.json', document.baseURI));if(!res.ok)throw new Error();bankList=await res.json();for(const bank of bankList){const o=node('option','',`${bank.shortName} — ${bank.name}`);o.value=bank.code;$('bank').append(o);} }catch{toast('Chưa tải được danh sách ngân hàng. Vui lòng tải lại trang.');}
-  try{setState(await api('state'));}catch(e){if(e.status!==401)toast(e.message);}
+  try{
+    const current = await api('state');
+    completeInvite(pendingInvite ? await api('invite',{referrer:pendingInvite}) : current);
+  }catch(e){if(e.status!==401)toast(e.message);}
   initialStateReady = true;
   await googleReady;
   $('google-sign-in').disabled = false;
@@ -170,7 +218,7 @@ async function init(){
   }
   navigate();
 }
-setInterval(()=>{if(state && !farmBackend && document.visibilityState==='visible')refresh();},30000);
+setInterval(()=>{if(state && (!farmBackend || page==='friends') && document.visibilityState==='visible')refresh();},30000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible' && state)refresh();});
 initializeAdvertising();
 init();

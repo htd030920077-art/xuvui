@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#254e3a">
 <title>Xu Vui — Mỏ khoáng sản</title>
-<link rel="stylesheet" href="./public/style.css?v=10"><script type="module" src="./public/app.js?v=10"></script>
+<link rel="stylesheet" href="./public/style.css?v=11"><script type="module" src="./public/app.js?v=11"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -11,7 +11,7 @@
 <p class="nav-label">GÓC NHỎ CỦA BẠN</p>
 <nav aria-label="Điều hướng chính" class="navigation">
 <a href="#home" data-nav="home"><span>⌂</span><b>Trang chủ</b></a>
-<a href="#mine?friends" data-nav="friends"><span>♧</span><b>Bạn bè</b></a>
+<a href="#friends" data-nav="friends"><span>♧</span><b>Bạn bè</b></a>
 <a href="#wallet" data-nav="wallet"><span>▱</span><b>Ví tiền</b></a>
 <a href="#profile" data-nav="profile"><span>☺</span><b>Tôi</b></a>
 </nav>
@@ -25,9 +25,21 @@
 <div class="page-intro"><div><p class="eyebrow">XU VUI · THẾ GIỚI THỢ MỎ</p><h1 id="home-title">Xin chào, <span data-name>bạn mới</span>!</h1></div></div>
 <div class="arcade">
 <button class="game-card" data-action="mine"><img src="./public/mine.svg" alt=""><span><small>40 × 170 Ô · 1–5 NGƯỜI</small><strong>Mỏ khoáng sản</strong><p>Khám phá mỏ riêng hoặc rủ bạn đào cùng. Mỏ làm mới sau mỗi 20 phút.</p><b>Vào mỏ →</b></span></button>
-<aside class="social-cards"><button data-action="mine?hall"><small>100 CHỖ</small><strong>Sảnh cộng đồng</strong><span>Trò chuyện và trao đổi trang bị →</span></button><button data-action="mine?friends"><small>NHÓM ĐÀO</small><strong>Bạn bè</strong><span>Kết bạn, nhắn riêng và mời vào mỏ →</span></button></aside>
+<aside class="social-cards"><button data-action="mine?hall"><small>100 CHỖ</small><strong>Sảnh cộng đồng</strong><span>Trò chuyện và trao đổi trang bị →</span></button><button data-action="friends"><small>+10 XU MỖI BẠN</small><strong>Bạn bè</strong><span>Gửi link mời và xem bạn đã mời →</span></button></aside>
 </div>
 <aside class="advertising-slot" data-ad-placement="home" aria-label="Quảng cáo" hidden></aside>
+</section>
+<section id="view-friends" class="view" hidden aria-labelledby="friends-title">
+  <div class="page-intro"><div><h1 id="friends-title">Bạn bè</h1><p>Nhận 10 xu cho mỗi bạn được mời. Link tự ghi nhận khi bạn bè đăng nhập, mỗi tài khoản một lần.</p></div></div>
+  <div class="wallet-grid">
+    <article class="panel">
+      <label for="invite-link">Link mời của bạn</label>
+      <input id="invite-link" readonly>
+      <button class="btn full" id="copy-invite">Sao chép link</button>
+      <button class="btn secondary full" id="share-invite" hidden>Chia sẻ link</button>
+    </article>
+    <article class="panel"><h2>Bạn bè đã mời (<span id="invite-count">0</span>)</h2><div id="invite-list"></div></article>
+  </div>
 </section>
 <section id="view-mine" class="view" hidden></section>
 <section id="view-wallet" class="view" hidden aria-labelledby="wallet-title"><div class="page-intro"><div><p class="eyebrow">GOM GÓP TỪNG NIỀM VUI</p><h1 id="wallet-title">Ví tiền của bạn</h1><p>Theo dõi số dư và lịch sử giao dịch.</p></div></div><div class="wallet-grid"><div><article class="wallet-card"><span>SỐ DƯ KHẢ DỤNG</span><h2><b data-coins>0</b> <small>xu</small></h2><p>Tương đương <strong id="vnd-balance">0 VNĐ</strong></p><div>✦ &nbsp; 100 xu = 10 VNĐ</div></article><article class="panel"><h2>Lịch sử rút tiền</h2><div id="withdrawal-list"></div></article></div><article class="panel"><h2>Yêu cầu rút tiền</h2><p class="muted">Yêu cầu được chủ trang kiểm tra và chi trả thủ công.</p><div class="notice" id="withdraw-notice"></div><form id="withdraw-form"><fieldset id="withdraw-fields"><label for="bank">Ngân hàng nhận tiền</label><select id="bank" name="bank" required><option value="">Chọn ngân hàng Việt Nam</option></select><label for="bank-account">Số tài khoản</label><input id="bank-account" name="account" required inputmode="numeric" pattern="[0-9]{6,30}" maxlength="30" placeholder="Nhập số tài khoản nhận tiền"><label for="holder">Tên người nhận</label><input id="holder" name="holder" required minlength="2" maxlength="60" placeholder="Họ và tên chủ tài khoản"><label for="withdraw-amount">Số tiền rút (VNĐ)</label><input id="withdraw-amount" name="amount" type="number" required min="2000" step="2000" placeholder="2.000, 4.000, 6.000…"><p class="muted" id="withdraw-cost">Xu sẽ được tạm giữ khi gửi lệnh.</p><button class="btn full" type="submit">Gửi yêu cầu rút tiền <span>→</span></button></fieldset></form><small class="form-foot">Không cần nạp tiền để mở khóa rút. Lệnh bị từ chối sẽ được hoàn xu. Lệnh chỉ hiển thị “Đã chi trả” sau khi quản trị viên xác nhận chuyển tiền.</small></article></div><article class="panel"><h2>Hoạt động gần đây</h2><div id="ledger-list"></div></article></section>
