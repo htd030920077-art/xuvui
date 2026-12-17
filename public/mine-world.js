@@ -1,7 +1,7 @@
-import { ore, cave, stats, empty, apply, times, names, colors } from './mine-core.js';
+import { ore, cave, revealed, stats, empty, apply, times, names, colors } from './mine-core.js?v=10';
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const rand = () => 5 + Math.random() * 5;
-export const cell = (x, y) => 9 * y + x;
+export const cell = (x, y) => 40 * y + x;
 export const monsters = ['Nhện', 'Quái bom', 'Zombie', 'Bộ xương'];
 export function scene(p) {
   return {
@@ -18,14 +18,14 @@ export function scene(p) {
     hit: 0,
     cd: 0,
     step: 0,
-    torches: [],
-    mobs: Array.from({ length: 10 }, (_, b) => {
+    room: p.room,
+    mobs: Array.from({ length: 13 }, (_, b) => {
       const i = cave(p.seed, b),
-        type = Math.floor(Math.random() * 4),
+        type = (p.seed + 7 * b + Math.floor(p.seed / (b + 1))) % 4,
         max = [400, 800, 1200, 500][type];
       return {
-        x: (i % 9) + Math.floor(Math.random() * 4),
-        y: Math.floor(i / 9) + 1,
+        x: (i % 40) + ((p.seed + b * 3) % 5),
+        y: Math.floor(i / 40) + 1,
         type,
         max,
         hp: max,
@@ -38,39 +38,49 @@ export function scene(p) {
     }),
   };
 }
-// Light spreads through open tunnels and stops on the first solid face.
-export function lightMap(p, w) {
-  const field = new Uint8Array(1080),
-    queue = [];
-  for (let i = 0; i < 9; i++) field[i] = 1;
-  for (const a of w.torches) {
-    const i = cell(a.x, a.y);
-    if (a.y >= 0 && a.y < 120 && empty(p, i)) {
-      field[i] = 5;
-      queue.push(i);
+// Daylight loses half a point down a shaft and twelve around corners.
+// Solid faces receive light but never transmit it. Torch light has its own falloff.
+export function lightMap(p) {
+  const field = new Uint8Array(6800);
+  function spread(sources, loss) {
+    const q = [],
+      strength = new Uint8Array(6800);
+    for (const i of sources) {
+      strength[i] = 200;
+      if (empty(p, i)) q.push(i);
+      field[i] = 100;
+    }
+    for (let j = 0; j < q.length; j++) {
+      const i = q[j];
+      for (const k of [i + 40, i - 40, i + 1, i - 1]) {
+        if (k < 0 || k >= 6800 || Math.abs((k % 40) - (i % 40)) > 1) continue;
+        const value = strength[i] - (loss || (k === i + 40 ? 1 : 24));
+        if (value <= strength[k]) continue;
+        strength[k] = value;
+        field[k] = Math.max(field[k], Math.ceil(value / 2));
+        if (empty(p, k)) q.push(k);
+      }
     }
   }
-  for (let j = 0; j < queue.length; j++) {
-    const i = queue[j],
-      power = field[i] - 1;
-    if (power < 1) continue;
-    for (const k of [i + 9, i - 9, i + 1, i - 1]) {
-      if (k < 0 || k >= 1080 || Math.abs((k % 9) - (i % 9)) > 1 || field[k] >= power) continue;
-      field[k] = power;
-      if (empty(p, k)) queue.push(k);
-    }
-  }
+  spread(
+    Array.from({ length: 40 }, (_, x) => x),
+    0,
+  );
+  spread(Object.keys(p.torches || {}).map(Number), 40);
   return field;
 }
 export function world(initial, saved, save, notify, change) {
   let p = initial,
-    w = saved?.round === p.round ? saved : scene(p),
-    lights = lightMap(p, w),
+    w =
+      saved?.round === p.round && saved.room === p.room && empty(p, cell(saved.x, saved.y))
+        ? saved
+        : scene(p),
+    lights = lightMap(p),
     job = null,
     fx = [],
     pending = false,
     clock = 0;
-  const open = (x, y) => x >= 0 && x < 9 && y >= -1 && y < 120 && empty(p, cell(x, y));
+  const open = (x, y) => x >= 0 && x < 40 && y >= -1 && y < 169 && empty(p, cell(x, y));
   const adjacent = (x, y) => Math.abs(w.x - x) + Math.abs(w.y - y) === 1;
   function effect(kind, a, color, label = '', to = a, life = 0.55) {
     fx.push({ kind, x: a.x, y: a.y, dx: to.x - a.x, dy: to.y - a.y, life, total: life, color, label });
@@ -102,7 +112,7 @@ export function world(initial, saved, save, notify, change) {
     job = null;
     w.dx = dx;
     w.dy = dy;
-    w.travel = 0.14;
+    w.travel = 0.21;
     w.x = x;
     w.y = y;
     w.step = 0.25 / (w.poison > 0 ? 0.4 : w.slow > 0 ? 0.7 : 1);
@@ -110,10 +120,10 @@ export function world(initial, saved, save, notify, change) {
     disturb();
   }
   function dig(x, y) {
-    if (pending || !adjacent(x, y) || x < 0 || x >= 9 || y < 0 || y >= 120)
+    if (pending || !adjacent(x, y) || x < 0 || x >= 40 || y < 0 || y >= 170)
       return notify('Chọn một ô sát bên, trên hoặc dưới.');
     const i = cell(x, y);
-    if (!lights[i]) return notify('Quá tối! Đặt đuốc tại chỗ đứng.');
+    if (y === 169) return notify('Đá nền tầng 170 không thể phá.');
     if (empty(p, i)) return notify('Ô trống · dùng cần di chuyển.');
     if (job?.i === i) return;
     try {
@@ -129,18 +139,15 @@ export function world(initial, saved, save, notify, change) {
   async function finish(j) {
     pending = true;
     try {
+      const round = w.round;
       await change('dig', j.i);
-      if (w.round !== p.round) {
-        w = scene(p);
-        lights = lightMap(p, w);
-        notify('Đã dọn sạch mỏ! +20 xu · Mỏ mới đã mở.');
-        return;
-      }
+      if (round !== w.round) return;
+      if (Object.keys(p.dug).length === 6500) notify('Khối cuối cùng · thưởng 20 xu');
       w.food = Math.max(0, w.food - 0.4 - j.t * 0.1);
       disturb(0.5);
       effect('burst', j, colors[j.t]);
       effect('text', j, '#fff4aa', '+1 ' + names[j.t]);
-      notify('+1 ' + names[j.t] + ' vào balo');
+      if (Object.keys(p.dug).length < 6500) notify('+1 ' + names[j.t] + ' vào balo');
     } catch (e) {
       notify(e.message);
     } finally {
@@ -152,16 +159,19 @@ export function world(initial, saved, save, notify, change) {
   function attack() {
     if (w.cd > 0 || pending) return;
     w.cd = 0.42;
+    effect('slash', w, '#ffe2a5', '', { x: w.x + w.face, y: w.y }, 0.28);
     job = null;
     disturb(0.25);
     w.food = Math.max(0, w.food - 0.12);
     const m = w.mobs
-      .filter((m) => m.hp > 0 && distance(w, m) <= 1.5)
+      .filter((m) => m.hp > 0 && distance(w, m) <= 1.5 && revealed(p, cell(m.x, m.y)))
       .sort((a, b) => distance(w, a) - distance(w, b))[0];
     if (!m) return notify('Đến gần quái để đánh bằng cuốc.');
     w.face = m.x < w.x ? -1 : 1;
     const n = [100, 150, 250][p.pick];
+    fx[fx.length - 1].dx = w.face;
     m.hp -= n;
+    effect('spark', m, '#ffca4a', '', m, 0.26);
     m.hit = 0.18;
     effect('text', m, '#ffdb77', '−' + n);
     if (m.hp <= 0) {
@@ -174,6 +184,7 @@ export function world(initial, saved, save, notify, change) {
       const d = distance(m, w);
       if (m.hp <= 0) continue;
       m.hit -= dt;
+      m.travel = Math.max(0, (m.travel || 0) - dt);
       if (m.fuse > 0) {
         m.fuse -= dt;
         if (m.fuse <= 0) {
@@ -183,7 +194,7 @@ export function world(initial, saved, save, notify, change) {
         }
         continue;
       }
-      if (w.y < 0 || d > 7) continue;
+      if (w.y < 0 || d > 7 || !revealed(p, cell(m.x, m.y))) continue;
       // A closed wall keeps the cave dormant.
       let blocked = false;
       const steps = Math.ceil(d);
@@ -230,7 +241,7 @@ export function world(initial, saved, save, notify, change) {
           .map(([x, y]) => ({ x: m.x + x, y: m.y + y }))
           .filter((a) => a.y >= 0 && open(a.x, a.y) && distance(a, w) < d)
           .sort((a, b) => distance(a, w) - distance(b, w))[0];
-        if (next) Object.assign(m, next);
+        if (next) Object.assign(m, { dx: next.x - m.x, dy: next.y - m.y, travel: 0.16 }, next);
       }
     }
   }
@@ -270,19 +281,21 @@ export function world(initial, saved, save, notify, change) {
       if (job.progress >= 1) finish(job);
     }
   }
-  function portable() {
+  async function place() {
     if (w.y < 0) return notify('Xuống hầm để đặt đuốc.');
-    if (job || pending) return notify('Chờ đào xong để dời đuốc.');
-    if (w.torches.some((a) => a.x === w.x && a.y === w.y)) return notify('Ô này đã có đuốc.');
-    w.torches = w.torches.filter((a) => !a.portable);
-    w.torches.push({ x: w.x, y: w.y, portable: true });
-    lights = lightMap(p, w);
-    save(w);
-    notify('Đã đặt đuốc · sáng tối đa 4 ô.');
+    if (job || pending) return notify('Chờ đào xong để đặt đuốc.');
+    pending = true;
+    try {
+      await change('torch', cell(w.x, w.y));
+      effect('spark', w, '#ffbe46');
+      notify('Đã đặt đuốc · sáng tối đa 4 ô.');
+    } catch (e) {
+      notify(e.message);
+    } finally {
+      pending = false;
+    }
   }
   function consume(k) {
-    if (k === 6) w.torches.push({ x: w.x, y: w.y });
-    if (k === 6) lights = lightMap(p, w);
     if (k === 7 || k === 8) w.food = Math.min(100, w.food + (k === 7 ? 8 : 6));
     if (k === 9 || k === 10) w.water = Math.min(100, w.water + (k === 9 ? 10 : 6));
     save(w);
@@ -293,19 +306,25 @@ export function world(initial, saved, save, notify, change) {
     tick,
     attack,
     consume,
-    portable,
+    place,
     reset,
     get view() {
       return { w, p, job, fx, clock, pending, lights };
     },
     update(next) {
       p = next;
-      if (w.round !== p.round && !pending) {
-        w = scene(p);
+      if (w.round !== p.round || w.room !== p.room) {
+        const { hp, food, water } = w;
+        w = { ...scene(p), hp, food, water };
         job = null;
-        notify('Đã mở mỏ mới · thưởng 20 xu');
+        fx = [];
+        notify('Mỏ vừa làm mới · đã về mặt đất.');
       }
-      lights = lightMap(p, w);
+      if (!pending && job && empty(p, job.i)) {
+        job = null;
+        notify('Thợ mỏ khác đã đào ô này.');
+      }
+      lights = lightMap(p);
       const max = stats(p).hp;
       w.hp = Math.max(1, Math.min(max, w.hp + Math.max(0, max - w.max)));
       w.max = max;

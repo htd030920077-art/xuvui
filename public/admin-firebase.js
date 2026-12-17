@@ -1,5 +1,5 @@
 import { createGoogleAuth, googleErrorMessage } from './google-auth.js';
-import { createFirestoreFarm } from './firestore-farm.js';
+import { createFirestoreFarm } from './firestore-farm.js?v=10';
 const $ = (id) => document.getElementById(id);
 function el(tag, text, className) {
   const n = document.createElement(tag);
@@ -7,7 +7,7 @@ function el(tag, text, className) {
   if (className) n.className = className;
   return n;
 }
-import { mineStore } from './mine-store.js?v=7';
+import { mineStore } from './mine-store.js?v=10';
 let auth, backend, gifts;
 async function loadGifts() {
   const current = gifts,

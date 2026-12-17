@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.mjs';
 import { readFileSync } from 'node:fs';
-test('Setup page offers the full farm and mine rules including giftcodes', async ({ page }) => {
+test('Setup page offers the full wallet and mine rules including giftcodes', async ({ page }) => {
   await page.goto('/public/setup-firestore.html');
   await expect(page.locator('#copy-rules')).toBeEnabled();
   expect(await page.locator('#rules-text').inputValue()).toEqual(
@@ -8,7 +8,7 @@ test('Setup page offers the full farm and mine rules including giftcodes', async
   );
 });
 test('Admin can generate, budget, pause and hide codes on logout', async ({ page }) => {
-  await page.route('**/public/firestore-farm.js', (r) =>
+  await page.route('**/public/firestore-farm.js*', (r) =>
     r.fulfill({
       contentType: 'text/javascript',
       body: 'export function createFirestoreFarm(){return {mine:{},listWithdrawals:async()=>[]}}',
@@ -51,10 +51,10 @@ test('Admin can generate, budget, pause and hide codes on logout', async ({ page
 
 test('Setup blocks copying stale or truncated Firestore rules', async ({page})=>{
   const current=readFileSync('firestore.rules','utf8');
-  for(const body of [current.replace('XU VUI V8','XU VUI V7'),current.split('// XU VUI V8 END')[0]]){
+  for(const body of [current.replace('XU VUI V10','XU VUI V7'),current.split('// XU VUI V10 END')[0]]){
     await page.route('**/firestore.rules*',r=>r.fulfill({body}));
     await page.goto('/public/setup-firestore.html');
-    await expect(page.locator('#setup-status')).toContainText('Chưa tải đủ bản V8');
+    await expect(page.locator('#setup-status')).toContainText('Chưa tải đủ bản V10');
     await expect(page.locator('#copy-rules')).toBeDisabled();
     await expect(page.locator('#rules-text')).toHaveValue('');
     await page.unroute('**/firestore.rules*');

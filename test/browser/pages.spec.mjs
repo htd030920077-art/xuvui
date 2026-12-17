@@ -5,11 +5,8 @@ const assets = {
   '/': ['index.html','text/html'],
   '/public/style.css': ['public/style.css','text/css'],
   '/public/app.js': ['public/app.js','text/javascript'],
-  '/public/farm.svg': ['public/farm.svg','image/svg+xml'],
   '/public/advertising.js': ['public/advertising.js','text/javascript'],
   '/public/ad-config.js': ['public/ad-config.js','text/javascript'],
-  '/public/farm-rules.js': ['public/farm-rules.js','text/javascript'],
-  '/public/farm-scene.js': ['public/farm-scene.js','text/javascript'],
   '/public/firestore-farm.js': ['public/firestore-farm.js','text/javascript'],
   '/public/google-auth.js': ['public/google-auth.js','text/javascript'],
   '/public/firebase-config.js': ['public/firebase-config.js','text/javascript'],
@@ -31,20 +28,16 @@ for (const prefix of ['', '/xuvui']) {
     await page.goto(`${prefix}/`);
     await expect(page.locator('#service-notice')).toBeVisible();
     await expect(page.locator('#service-notice')).toContainText('Đăng nhập Google');
-    expect(await page.locator('.hero-art').evaluate(e=>e.complete && e.naturalWidth>0)).toBe(true);
+    expect(await page.locator('.game-card img').evaluate(e=>e.complete && e.naturalWidth>0)).toBe(true);
     expect(await page.locator('.game-card').first().evaluate(e=>getComputedStyle(e).position)).toBe('relative');
     await expect(page.locator('#bank option')).toHaveCount(71);
-    await page.getByRole('button',{name:/Vào nông trại/}).click();
+    await page.locator('#account-button').click();
     await expect(page.locator('#auth-dialog')).toBeVisible();
     await expect(page.locator('#legacy-auth')).not.toBeVisible();
     await expect(page.locator('#google-sign-in')).toBeEnabled();
     if(!prefix)await page.screenshot({path:`test-results/${info.project.name}-google-login.png`});
     await page.getByRole('button',{name:'Tiếp tục với Google'}).click();
     await expect(page.locator('#auth-dialog')).not.toBeVisible();
-    await expect(page.locator('#view-farm')).toBeVisible();
-    await expect(page.locator('#farm-world svg')).toBeVisible();
-    await expect(page.locator('#collect')).toBeDisabled();
-    await page.locator('#account-button').click();
     await expect(page.locator('#view-profile')).toBeVisible();
     await expect(page.locator('#profile-username')).toHaveText('farmer@example.test');
     await expect(page.locator('#farmer-id')).toHaveText('google-test-uid');

@@ -1,61 +1,46 @@
-# Xu Vui — Kho mini game trên GitHub Pages
+# Xu Vui · Mỏ khoáng sản V10
 
-Giao diện tiếng Việt: **Trang chủ · Bạn bè · Ví tiền · Tôi**. Trang chủ mở hai trò chơi độc lập qua `#farm` và `#mine`.
+Trò chơi 2D tiếng Việt trên [GitHub Pages](https://htd030920077-art.github.io/xuvui/). Đăng nhập Google để đặt tên thợ mỏ, giữ balo và dùng các tính năng cộng đồng. Khách có thể đào thử trên một trình duyệt. Xu thử không chuyển vào tài khoản hay đổi tiền được.
 
-## Mỏ khoáng sản
+## Chơi một mình và chơi cùng bạn bè
 
-- **Triển khai** trên GitHub Pages như trước. Với database đã có, cập nhật toàn bộ [Firestore Rules](firestore.rules) rồi tải lại trang. Bản mới dùng thêm `miners`, `minerNames`, `minerChat` và `minerTrades`. Tên thợ mỏ duy nhất, tìm theo tên chính xác không phân biệt chữ hoa thường. Người dùng Google đã xác minh có thể trò chuyện và tìm tên. Chỉ hiển thị 40 tin mới nhất. Bộ lọc tên và liên kết theo mẫu có thể bỏ sót cách viết lách luật.
-- **Chơi thử** khi chưa kết nối Firestore hoặc chạy Node/SQLite. Trình duyệt lưu riêng lượt thử trên thiết bị. Xu thử không chuyển vào ví hoặc sang tài khoản Google. Quầy Quặng của tài khoản Firestore có hai nút chuyển xu giữa mỏ và ví. Số dư mỏ phục vụ mua sắm và trao đổi. Chỉ xu trong ví mới dùng được cho lệnh rút.
-- **Điều khiển** bằng cần tròn hoặc phím mũi tên. Để đào, nhấn một trong bốn nút vàng, dùng W A S D hoặc chạm khối sáng sát nhân vật. Khi vào mỏ, trình duyệt sẽ thử mở toàn màn hình và khóa ngang. Nếu bị chặn, khung điều khiển tự xoay khi màn hình dọc. Nút Trang chủ quay về kho mini game. Bật âm thanh tùy chọn ở Trại & chat. Phím cách hoặc Đánh khi đứng cạnh quái. Sát thương cuốc gỗ, sắt, kim cương lần lượt là 100, 150, 250. Nhện cắn mất 20 máu. Mở quầy hoặc balo tạm dừng chiến đấu. Hết máu hồi sinh tại trại, giữ đồ.
-- **Đuốc**. Đào ô ngay dưới chân ở trại, đi xuống rồi nhấn Đặt đuốc. Một đuốc miễn phí có thể dời đến ô đang đứng. Đuốc mua với giá 20 xu đặt cố định qua Balo. Ánh sáng lan tối đa 4 bước theo đường hầm và dừng tại vách đầu tiên. Các ô dưới mặt đất chưa sáng bị che đen và không thể đào bằng điều khiển. Đây là hiệu ứng trong ứng dụng. Bản đồ vẫn sinh từ seed trên máy người chơi.
-- **Giftcode**. Sau khi cập nhật Rules, đăng nhập Google ở [trang quản trị](public/admin-firebase.html) với UID trùng trường `adminUid` trong `chickenFarmSettings/config`. Có thể giữ `withdrawalsEnabled` là `false`. Chọn mã 6–24 chữ cái A–Z và chữ số hoặc sinh mã ngẫu nhiên, nhập số xu mỏ mỗi tài khoản và giới hạn lượt nhận rồi xác nhận tổng ngân sách. Có thể khóa và mở lại mã, không thể đổi thưởng, tăng lượt hoặc dùng lại tên mã. Mỗi tài khoản có thể nhận một lần ở nút Giftcode trong mỏ. Giao dịch ghi đồng thời số dư, bộ đếm `mineGifts/{code}` và biên nhận `claims/{uid}`. Mã có giá trị thật nên ưu tiên mã ngẫu nhiên, giới hạn ngân sách và chỉ chia sẻ cho người nhận.
-- **Địa hình** gồm 9 × 120 ô với 10 hang 4 × 2. Tỷ lệ tính trên 1.000 khối còn lại. Khi hết khối, mỏ được tạo lại và cộng 20 xu. Đá dư giữ lại. Cuốc gỗ có thể thu tối đa 746 xu trong một mỏ, nên cần chuyển thêm xu từ ví để mua cuốc sắt (5.000) hoặc kim cương (20.000). Cuốc sắt đào cả sắt và vàng. Có thể lên thẳng kim cương.
-- **Balo** xếp chồng theo loại, mỗi mẫu trang phục tối đa một món, đồ đang mặc vẫn chiếm ô. Thưởng tốc độ trang phục cộng dồn tối đa 12%, kể cả bộ kim cương gồm bốn món +4%. Chỉ đủ bộ cùng chất liệu mới tăng máu. Hạ một khối tiêu tốn 0,4–0,9 điểm no và 0,5 nước. Di chuyển tốn 0,1 nước, đánh tốn 0,12 no và 0,25 nước.
-- **Trung gian** cho đổi một phụ kiện đã tháo lấy xu hoặc một phụ kiện khác. Bên có giá thấp phải đạt ít nhất 50% bên cao. Gửi đề nghị là xác nhận của người bán. Khi bên kia đồng ý, máy chủ bắt đầu tính 10 giây. Cả hai được hủy trước khi khớp. Khi một bên đang mở mỏ, ứng dụng yêu cầu Firestore khớp cả hai trong cùng giao dịch. Nếu cả hai thoát, yêu cầu chờ tới khi một người trở lại. Không giữ chỗ hay trừ trước. Thiếu đồ, xu hoặc ô trống thì cần thử lại hoặc hủy.
-- **Giới hạn vận hành**. Mỗi khối cần giao dịch Firestore. Theo dõi hạn mức đọc và ghi Spark, nhất là khi nhiều người cùng chơi. Firestore xác minh quặng, ô trống lân cận, khoảng thời gian giữa các lần đào, cuốc, đồ, giá, giao dịch và số dư. Vị trí, chiến đấu, đuốc đã đặt và chỉ số sinh tồn lưu trên thiết bị và có thể bị sửa. Rules không xác minh toàn bộ đường đi hoặc chống bot. Nên giữ rút tiền đóng khi thử nghiệm và bổ sung kiểm soát gian lận phía máy chủ trước khi chi trả tiền thật.
+- **Vào mỏ** mở mỏ của chính bạn. Mỗi mỏ có 40 cột và 170 tầng. Sau mỗi 20 phút theo đồng hồ máy chủ, mọi người trở về trại, địa hình và đuốc trên đất được làm mới. Balo, trang bị và tiền vẫn thuộc từng người.
+- **Bạn bè** cho phép tìm theo tên thợ mỏ, gửi lời mời, đồng ý, từ chối, thu hồi hoặc hủy kết bạn. Khi hai bên đã kết bạn, dùng **Nhắn tin**, **Mời vào mỏ** hoặc **Vào mỏ**. Chỉ người trong cặp bạn bè được đọc hội thoại qua ứng dụng. Tin cũ vẫn lưu trên Firestore và hiển thị lại nếu hai người kết bạn lại.
+- Mỏ có tối đa **5 người kể cả chủ**. Bạn bè có thể vào trực tiếp khi chủ đang ở mỏ riêng và còn chỗ. Lời mời được đánh dấu trong 5 phút. Chọn **Cộng đồng → Về mỏ riêng** để rời nhóm. Khi chủ rời đi, khách tự về mỏ của mình. Mất mạng có thể giữ chỗ tới 90 giây.
+- Mọi người trong nhóm thấy vị trí, đường hầm và đuốc chung. Khi hai người cùng đào một ô, Firestore chỉ chấp nhận một lượt nhận quặng. Quái vật, máu, đói và khát được mô phỏng riêng trên máy.
+- **Sảnh cộng đồng** có tối đa 100 chỗ. Tin chung cách nhau ít nhất 5 giây dù rời rồi vào lại. Chat chỉ có chữ, tối đa 100 ký tự, chặn liên kết. Sau 5 phút không thao tác trong sảnh, người chơi mất chỗ và trở về giao diện mỏ. Khi đóng trình duyệt đột ngột, phiên cũ hết hạn và chỗ đó có thể được dùng lại.
+- **Trao đổi** yêu cầu cả hai cùng ở sảnh. Chọn tên người nhận và trang bị đã tháo, đổi lấy xu mỏ hoặc trang bị khác. Giá trị bên thấp hơn phải đạt ít nhất 50% bên kia. Sau khi đồng ý, cả hai có 10 giây để hủy. Rời sảnh làm đề nghị đó hết hiệu lực.
 
+## Đào và bán quặng
 
-## Nuôi gà
+Dùng nút tròn hoặc phím mũi tên để đi. Nhấn các nút đào, WASD hoặc chạm khối liền kề. Đặt đuốc để soi đường. Mỗi tài khoản nhận 20 đuốc một lần. Hang chưa tới và quặng chưa lộ có hình đá. Ánh sáng yếu dần khi đi sâu hoặc rẽ ngang. Mở **Trại** để xem cách chơi, **Bản đồ** để tìm NPC, **Cài đặt** để đổi phím, đồ họa và âm thanh.
 
-- Tài khoản mới được tặng đúng 1 gà cấp 0, 1 ổ đẻ và 1 chỗ đặt ổ. Không cần nạp tiền.
-- Mỗi gà có chu kỳ **60 phút** riêng kể từ lúc nhận/mua. Trứng vẫn tích lũy khi rời trang; mỗi trứng thu hoạch được **2 xu**.
-- Gà mới: **100 xu**. Ổ mới: **500 xu**. Mỗi ổ chứa 1 gà.
-- Phải **mở rộng → mua ổ → mua gà**. Mỗi lần mở rộng thêm 1 chỗ đặt ổ, tối đa 100 chỗ. Giá đầu **1.000 xu**, lần sau ×2,5 và làm tròn lên tới xu nguyên: 1.000 → 2.500 → 6.250 → 15.625 → 39.063 → 97.658… Giá tiếp theo luôn tính từ giá đã làm tròn của lần trước.
-- Chọn từng gà trong shop để nâng cấp. Cấp mặc định 0, tối đa cấp 5:
+| Khoáng sản | Xu khi bán | Tầng sớm nhất |
+| --- | ---: | ---: |
+| Đá | 1 cho 3 khối | 1 |
+| Đồng | 6 | 14 |
+| Sắt | 9 | 40 |
+| Vàng | 13 | 130 |
+| Kim cương | 20 | 150 |
+| Rainbow (7 màu) | 3.000 | 162 |
 
-| Cấp | Trứng / 60 phút | Giá nâng từ cấp trước |
-|---|---:|---:|
-| 0 | 3 | Gà mới 100 xu / gà chào mừng miễn phí |
-| 1 | 6 | 3.000 xu |
-| 2 | 12 | 9.000 xu |
-| 3 | 24 | 27.000 xu |
-| 4 | 48 | 81.000 xu |
-| 5 | 96 | 405.000 xu |
+Khoảng một phần tư lượt mỏ có một vị trí Rainbow tiềm năng ở tầng 162–169. Nếu trùng hang thì không có khối đó. Giá mới áp dụng cả cho Rainbow có sẵn trong balo. Tầng 170 là đá nền. Người đào khối cuối trong 6.500 khối nhận 20 xu.
 
-Giá lần cuối 405.000 xu dùng đúng bảng giá được yêu cầu (khác quy luật ×3 trước đó). Khi nâng, các chu kỳ đã đủ 60 phút được tính theo cấp cũ và giữ lại trứng. Phần thời gian của chu kỳ đang chạy được giữ nguyên; năng suất mới áp dụng cho lần đẻ tiếp theo. Nâng cấp không tự đổi trứng thành xu.
+## Cập nhật trên GitHub Pages
 
-100 xu = 10 VNĐ (10 xu = 1 VNĐ). Rút ngân hàng từ **2.000 VNĐ**, theo **bội số 2.000 VNĐ**. Mỗi 2.000 VNĐ cần 20.000 xu. Rút tiền là yêu cầu duyệt và chuyển khoản thủ công; không tích hợp tự chuyển khoản.
+1. Sử dụng dự án Firebase `xuvui-9175f` với Cloud Firestore `(default)`, Google Authentication và tên miền Pages được phép.
+2. Dùng cùng một phiên bản cho mã Pages và [firestore.rules](firestore.rules). Khi hợp nhất vào `main`, đăng ngay Rules V10 theo hướng dẫn dưới đây. Nếu dùng Firebase Console, thay toàn bộ nội dung trong **Firestore Database → Rules** rồi nhấn **Publish**. [Trang hỗ trợ trên điện thoại](https://htd030920077-art.github.io/xuvui/public/setup-firestore.html) cho phép sao chép sau khi Pages cập nhật.
+3. Tải lại, đăng nhập và kiểm tra bằng hai tài khoản khác nhau. Kiểm tra mục Bạn bè, gửi tin, đổi mỏ và đào cùng nhau. GitHub Pages không tự đăng Firestore Rules.
 
-## Bật game thật trên GitHub Pages bằng Firestore
+Game gà đã đóng. Dữ liệu cũ trong `chickenFarms` được giữ để bảo toàn ví và lịch sử. Tài khoản mới chỉ tạo ví. Mỏ dùng `miners`, `minerNames`, `mineParties`, `mineLinks`, `mineLobby`, `minerChat`, `minerChatLimits`, `minerTrades` và `mineGifts`. Chỗ trong sảnh và nhóm là dữ liệu Firestore, không cần tạo máy chủ ảo riêng.
 
-Không cần VPS hoặc máy chủ Node cho phương án này. Giao diện gọi **Firebase Authentication + Cloud Firestore** trong dự án `xuvui-9175f`. Việc cho phép thu trứng, mua, nâng cấp, mở rộng và rút được kiểm tra bằng `firestore.rules` trên máy chủ Firebase. Chỉ sửa JavaScript hoặc đồng hồ thiết bị không thể tự cộng số dư hợp lệ.
+Theo dõi chi phí trên Firebase, đặc biệt là lượt đọc do đồng bộ danh sách sảnh và vị trí. Giới hạn 100 chỗ không bảo đảm tải thực tế trên gói Spark. Cần kiểm thử tải trước khi mở rộng. Địa hình tính bằng mã phía trình duyệt nên việc che quặng chủ yếu phục vụ trải nghiệm chơi. Rules kiểm tra giao dịch, thời gian và đường đào. Cần bổ sung cơ chế chống tự động hóa và đối soát độc lập trước khi trả tiền thật.
 
-**Chủ dự án phải hoàn tất hai bước bên ngoài kho mã:**
-
-1. Trong [Firebase Console → Firestore Database](https://console.firebase.google.com/project/xuvui-9175f/firestore), tạo cơ sở dữ liệu **Cloud Firestore**, database ID `(default)`, Standard edition / Production mode. Firestore là dịch vụ riêng, không phải Realtime Database cũ. Chọn vị trí phù hợp trước khi tạo.
-2. Mở tab **Rules**, dán toàn bộ nội dung [firestore.rules](firestore.rules) rồi **Publish**. Có thể dùng [trang hướng dẫn và nút sao chép](public/setup-firestore.html) sau khi cập nhật website. Nếu dự án đã có dữ liệu Firestore khác, cần đối chiếu và hợp nhất quy tắc trước; không để quy tắc `allow write: if true` bao trùm các collection game vì nó sẽ vô hiệu hóa kiểm tra bảo vệ game.
-
-Sau khi hợp nhất bản sửa vào `main` và Pages triển khai xong, mở website, đăng nhập Google và nhấn **Vào nông trại** hoặc **Kết nối lại**. Lần kết nối đầu tạo nông trại miễn phí. Khi Firestore chưa được tạo hoặc chưa đăng quy tắc, nông trại chỉ cho xem trước cảnh 2D, còn mỏ có chế độ chơi thử tách biệt.
-
-Firestore có hạn mức cho gói Spark; lượng đọc/ghi thực tế phụ thuộc số người chơi và hoạt động. Phiên Pages không thăm dò dữ liệu mỗi 30 giây: đồng hồ và trứng hiển thị tính từ dữ liệu đã đọc, còn giao dịch luôn được Firestore kiểm tra theo giờ máy chủ. Thu nhiều gà tạo giao dịch riêng cho từng gà; nếu mất mạng giữa chừng, các gà đã thu vẫn được ghi nhận, phần còn lại có thể thu sau. Nút kết nối lại cần mạng.
-
-Các collection game mới: `chickenFarms/{uid}`, `chickenFarms/{uid}/events`, `chickenFriends/{referrer}/users`, `chickenWithdrawals`, `chickenFarmSettings/config`. Không đọc/ghi Realtime Database cũ. Không tự chuyển mật khẩu, số dư, gà hoặc nhiệm vụ từ hệ thống cũ hay SQLite sang Firestore. Không trộn số dư của hai backend.
-
-### Đăng toàn bộ Rules V8 bằng Cloud Shell
+### Đăng toàn bộ Rules V10 bằng Cloud Shell
 
 Trong [Cloud Shell](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2Fhtd030920077-art%2Fxuvui.git&cloudshell_git_branch=main&cloudshell_workspace=.&project=xuvui-9175f) đã mở thư mục dự án, chạy `node rules.mjs publish` bằng tài khoản Google có quyền quản lý Rules. Lệnh sử dụng phiên Google Cloud hiện có, không yêu cầu dán mã đăng nhập Firebase CLI. Chọn Authorize nếu Google yêu cầu. Không chia sẻ đường dẫn đăng nhập hay mã ủy quyền.
 
-Lệnh thay toàn bộ Rules Firestore mặc định của `xuvui-9175f`. Nếu có ứng dụng khác dùng chung Firestore, đối chiếu và hợp nhất quy tắc trước. Công cụ lưu bản cũ vào `~/xu-vui-rules-*.json`, kiểm tra biên dịch qua Firebase Rules API và đọc lại nội dung sau khi đăng. Lưu bản sao ra khỏi phiên Cloud Shell tạm thời. Khi cần khôi phục, chọn phiên bản trước trong lịch sử Rules trên Firebase Console hoặc dùng nội dung cũ trong `source.files` của bản sao lưu. Lệnh không chỉnh dữ liệu hay bật chi trả. Kiểm tra bản đang dùng trong Firebase Console bằng hai dấu hiệu ở đầu và cuối tệp `XU VUI V8` và `XU VUI V8 END`.
+Lệnh thay toàn bộ Rules Firestore mặc định của `xuvui-9175f`. Nếu có ứng dụng khác dùng chung Firestore, đối chiếu và hợp nhất quy tắc trước. Công cụ lưu bản cũ vào `~/xu-vui-rules-*.json`, kiểm tra biên dịch qua Firebase Rules API và đọc lại nội dung sau khi đăng. Lưu bản sao ra khỏi phiên Cloud Shell tạm thời. Khi cần khôi phục, chọn phiên bản trước trong lịch sử Rules trên Firebase Console hoặc dùng nội dung cũ trong `source.files` của bản sao lưu. Lệnh không chỉnh dữ liệu hay bật chi trả. Kiểm tra bản đang dùng trong Firebase Console bằng hai dấu hiệu ở đầu và cuối tệp `XU VUI V10` và `XU VUI V10 END`.
 
 ## Google Authentication
 
@@ -63,11 +48,13 @@ Lệnh thay toàn bộ Rules Firestore mặc định của `xuvui-9175f`. Nếu 
 
 Cấu hình web công khai nằm ở `public/firebase-config.js`. Không đưa client secret, khóa quản trị hoặc service-account private key vào frontend. Người chơi chọn tài khoản trong cửa sổ Google; không nhập mật khẩu Google vào Xu Vui. Firebase khôi phục phiên khi tải lại; đăng xuất tại **Tôi**. Trên điện thoại nên mở bằng Chrome/Safari và cho phép popup đăng nhập nếu bị chặn.
 
-## Mở rút tiền và quản trị Firestore
+## Quản trị, giftcode và rút ngân hàng
+
+100 xu tương đương 10 VNĐ. Mỗi yêu cầu rút từ 2.000 VNĐ và phải là bội số của 2.000 VNĐ. Quản trị viên phải chuyển tiền thủ công. Chỉ quản trị viên có thể tạo, giới hạn lượt dùng hoặc tạm khóa giftcode trên trang quản trị. Mỗi người nhận mỗi mã một lần.
 
 Mặc định rút tiền **đóng** cho tới khi chủ trang đã bố trí nguồn chi trả và người duyệt.
 
-1. Lấy **UID** của tài khoản Google quản trị tại Firebase Authentication → Users (hoặc mã nhà nông trên trang **Tôi** khi dùng Firestore).
+1. Lấy **UID** của tài khoản Google quản trị tại Firebase Authentication → Users (hoặc mã tài khoản trên trang **Tôi** khi dùng Firestore).
 2. Trong Firestore → Data, tạo collection `chickenFarmSettings`, document ID `config` với `adminUid` (kiểu string, đúng UID trên) và `withdrawalsEnabled` (kiểu boolean, ban đầu `false`). Chỉ Firebase Console / Admin SDK có quyền ghi cấu hình này; trình duyệt người chơi không thể tự cấp quyền quản trị.
 3. Khi đã sẵn sàng chi trả, đổi `withdrawalsEnabled` thành `true` trong Console. Người chơi tải lại website để nhận trạng thái mới.
 4. Mở [trang duyệt Firebase](public/admin-firebase.html), đăng nhập đúng Google quản trị. Trang liệt kê 200 lệnh gần nhất. Chuyển khoản thực tế qua ngân hàng bên ngoài ứng dụng, kiểm tra kết quả rồi nhập mã giao dịch và bấm **Đã chuyển tiền**. Nếu từ chối, nhập lý do rồi bấm **Từ chối & hoàn xu**.
@@ -78,7 +65,7 @@ Danh mục 70 ngân hàng/ngân hàng số/chi nhánh tại Việt Nam lưu tron
 
 ## Backend Node tùy chọn
 
-Vẫn hỗ trợ **Node.js 24+ + SQLite** khi triển khai riêng. Khi API cùng nguồn hoạt động, frontend dùng backend Node; trên Pages khi API không có, đăng nhập Google nối Firestore. Hai backend dùng cùng bảng giá/luật hiển thị nhưng lưu dữ liệu riêng. SQLite mới tự thêm cấp gà/chỗ mở rộng và giữ số dư, trứng đã tích lũy cùng số ổ trước đó; mỗi gà cũ bắt đầu cấp 0.
+Chế độ Node.js 24+ và SQLite phục vụ tài khoản, ví và kiểm thử cục bộ. Mỏ ở chế độ này chỉ chơi thử. Dùng GitHub Pages và Firestore cho cộng đồng. Hai môi trường lưu dữ liệu riêng.
 
 ```sh
 cp .env.example .env
@@ -102,9 +89,8 @@ npm run test:firestore
 npm run test:e2e
 ```
 
-`test:firestore` cần Java 21 và dùng project giả lập **demo-xuvui**, cổng 8787; không ghi dự án Firebase thật. Kiểm tra luật chống giả số dư/giờ đẻ, mua khi chưa mở rộng, cấp sai/giá sai, truy cập người khác, tự cấp quản trị, rút sai mức/ngân hàng, xử lý/hoàn xu lặp và dữ liệu khi đăng nhập lại.
 
-API Node kiểm tra di chuyển schema cũ, trứng offline, nâng từng gà, giá cấp 5 và chu kỳ mới, mua/mở rộng, rút và phiên Google. Playwright dùng Chromium (`CHROMIUM_PATH` nếu cần), thử desktop/mobile, ảnh trứng trong ổ, hoạt ảnh, shop và Pages ở `/` lẫn `/xuvui/`. Google được mô phỏng trong kiểm thử tự động; cần kiểm tra OAuth và việc tạo/publish Firestore trên dự án thật sau triển khai.
+Kiểm thử Firestore dùng Java 21 với dự án giả lập `demo-xuvui` tại cổng 8787. Bộ kiểm thử bao gồm tranh chỗ cuối sảnh, hết hạn phiên, quyền nhắn tin, giới hạn nhóm, đào trùng ô, trao đổi và tính toàn vẹn ví. Playwright dùng Chromium (`CHROMIUM_PATH` nếu cần) với màn hình điện thoại và máy tính. Đăng nhập và luồng giao diện cộng đồng dùng dữ liệu mô phỏng.
 
 ## Quảng cáo
 

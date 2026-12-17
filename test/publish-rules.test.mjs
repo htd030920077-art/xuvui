@@ -18,7 +18,7 @@ function fake({invalid=false,conflict=false,missing=false}={}){
     if(method==='POST' && path===project+':test')
       return invalid ? {issues:[{severity:'ERROR',description:'Lỗi',sourcePosition:{line:10}}]} : {};
     if(method==='POST' && path===project+'/rulesets'){
-      assert.match(body.source.files[0].content,/XU VUI V8 END/);
+      assert.match(body.source.files[0].content,/XU VUI V10 END/);
       created=body;
       return {name:fresh};
     }

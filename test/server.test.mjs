@@ -30,7 +30,7 @@ async function start(enabled='1') {
 async function stop(){if(!server || server.exitCode!==null)return;await new Promise(resolve=>{server.once('exit',resolve);server.kill();});}
 async function req(route,data,cookie='',admin=false){const r=await fetch(base+route,{method:data===undefined?'GET':'POST',headers:{...(data===undefined?{}:{'Content-Type':'application/json'}),...(cookie?{Cookie:cookie}:{}),...(admin?{Authorization:`Bearer ${token}`}:{})},body:data===undefined?undefined:JSON.stringify(data)});const body=await r.json();return {status:r.status,body,cookie:r.headers.get('set-cookie')?.split(';')[0]};}
 
-test('server-authoritative farm, accounts, shop and withdrawals',async t=>{
+test('accounts, archived data and withdrawals',async t=>{
   try {
     await start();db=new DatabaseSync(path);
     assert.equal((await req('/api/state')).status,401);
@@ -38,51 +38,25 @@ test('server-authoritative farm, accounts, shop and withdrawals',async t=>{
       const result=await req('/api/login',{username:'legacy_user',password:'legacy-password'});
       assert.equal(result.status,200);assert.equal(result.body.user.coins,1234);assert.equal(result.body.user.eggs,7);assert.equal(result.body.user.nests,2);assert.equal(result.body.user.capacity,2);assert.equal(result.body.chickens[0].level,0);
     });
-    await t.test('verified Google account, one welcome gift and no client-supplied identity',async()=>{
+    await t.test('verified Google account and no client-supplied identity',async()=>{
       assert.equal((await req('/api/google',{idToken:'forged',uid:'victim',email:'victim@example.test'})).status,401);
       const first=await req('/api/google',{idToken:googleToken(),uid:'not-the-signed-uid',coins:999999});
-      assert.equal(first.status,200);assert.equal(first.body.user.email,'google@example.test');assert.equal(first.body.user.coins,0);assert.equal(first.body.chickens.length,1);
-      const second=await req('/api/google',{idToken:googleToken()});assert.equal(second.status,200);assert.equal(second.body.user.id,first.body.user.id);assert.equal(second.body.chickens.length,1);assert.equal(second.body.ledger.filter(l=>l.kind==='gift').length,1);
+      assert.equal(first.status,200);assert.equal(first.body.user.email,'google@example.test');assert.equal(first.body.user.coins,0);assert.equal(first.body.chickens.length,0);
+      const second=await req('/api/google',{idToken:googleToken()});assert.equal(second.status,200);assert.equal(second.body.user.id,first.body.user.id);assert.equal(second.body.chickens.length,0);assert.equal(second.body.ledger.filter(l=>l.kind==='gift').length,1);
       assert.equal((await req('/api/state',undefined,second.cookie)).status,200);
       await req('/api/logout',{},second.cookie);assert.equal((await req('/api/state',undefined,second.cookie)).status,401);
     });
 
     const registered=await req('/api/register',{username:'farmer',name:'Nhà Nông',password:'farm-password'});
     assert.equal(registered.status,200);const cookie=registered.cookie,id=registered.body.user.id;
-    assert.equal(registered.body.user.coins,0);assert.equal(registered.body.user.nests,1);assert.equal(registered.body.chickens.length,1);
+    assert.equal(registered.body.user.coins,0);assert.equal(registered.body.user.nests,1);assert.equal(registered.body.chickens.length,0);
     assert.equal((await req('/api/register',{username:'farmer',name:'Trùng',password:'farm-password'})).status,400);
     assert.equal((await req('/api/login',{username:'farmer',password:'wrong-password'})).status,401);
     assert.equal((await req('/api/collect',{eggs:999999,coins:999999},cookie)).status,400);
     assert.equal((await req('/api/buy',{item:'chicken',price:0,coins:999999},cookie)).status,400);
-    await t.test('full hours, offline accrual and no double collection',async()=>{
-      db.prepare('UPDATE chickens SET last_laid=? WHERE user_id=?').run(Date.now()-2*3600000-1000,id);
-      const s=await req('/api/state',undefined,cookie);assert.equal(s.body.user.eggs,6);assert.equal(s.body.user.coins,0);
-      const results=await Promise.all([req('/api/collect',{},cookie),req('/api/collect',{},cookie)]);
-      assert.deepEqual(results.map(r=>r.status).sort(),[200,400]);assert.equal((await req('/api/state',undefined,cookie)).body.user.coins,12);
-    });
-    await t.test('nest capacity, fixed prices and new hen starts at purchase time',async()=>{
-      db.prepare('UPDATE users SET coins=3000 WHERE id=?').run(id);
-      assert.equal((await req('/api/buy',{item:'nest'},cookie)).status,400);
-      const expanded=await req('/api/expand',{},cookie);assert.equal(expanded.body.user.capacity,2);assert.equal(expanded.body.user.coins,2000);assert.equal(expanded.body.user.next_expansion_cost,2500);
-      assert.equal((await req('/api/buy',{item:'chicken'},cookie)).status,400);
-      const nest=await req('/api/buy',{item:'nest'},cookie);assert.equal(nest.body.user.nests,2);assert.equal(nest.body.user.coins,1500);
-      const chicken=await req('/api/buy',{item:'chicken',price:1},cookie);assert.equal(chicken.body.chickens.length,2);assert.equal(chicken.body.user.coins,1400);assert.equal(chicken.body.user.eggs,0);
-      const newest=chicken.body.chickens.at(-1);assert.ok(Math.abs(newest.last_laid-Date.now())<5000);
-      assert.equal((await req('/api/buy',{item:'gold'},cookie)).status,400);
-    });
-    await t.test('selected hen upgrades, fixed final price, old eggs preserved and no other owner access',async()=>{
-      db.prepare('UPDATE users SET coins=1000000 WHERE id=?').run(id);
-      const hens=(await req('/api/state',undefined,cookie)).body.chickens;
-      db.prepare('UPDATE chickens SET last_laid=? WHERE id=?').run(Date.now()-2*3600000-1000,hens[0].id);
-      let coins=1000000;
-      for(const [i,price]of [3000,9000,27000,81000,405000].entries()){
-        const result=await req('/api/upgrade',{chickenId:hens[0].id,price:0},cookie);coins-=price;
-        assert.equal(result.status,200);assert.equal(result.body.user.coins,coins);assert.equal(result.body.chickens[0].level,i+1);assert.equal(result.body.chickens[0].eggsPerBatch,3*2**(i+1));assert.equal(result.body.chickens[0].pending_eggs,6);assert.equal(result.body.chickens[1].level,0);
-      }
-      assert.equal((await req('/api/upgrade',{chickenId:hens[0].id},cookie)).status,400);
-      const foreign=db.prepare('SELECT id FROM chickens WHERE user_id!=? LIMIT 1').get(id).id;
-      assert.equal((await req('/api/upgrade',{chickenId:foreign},cookie)).status,404);
-      const collected=await req('/api/collect',{},cookie);assert.equal(collected.body.user.coins,coins+12);
+    await t.test('Retired farm routes cannot update wallet balances',async()=>{
+      for(const path of ['collect','buy','expand','upgrade'])assert.equal((await req('/api/'+path,{},cookie)).status,400);
+      assert.equal((await req('/api/state',undefined,cookie)).body.user.coins,0);
     });
     await t.test('bank allowlist, minimum, multiples, pending lock and refund exactly once',async()=>{
       db.prepare('UPDATE users SET coins=100000 WHERE id=?').run(id);
@@ -111,7 +85,7 @@ test('server-authoritative farm, accounts, shop and withdrawals',async t=>{
     await stop(); await start('0');
     await t.test('data persists across restarts; withdrawal disabled until configured',async()=>{
       const legacyLogin=await req('/api/login',{username:'legacy_user',password:'legacy-password'});assert.equal(legacyLogin.body.user.eggs,7);assert.equal(legacyLogin.body.user.coins,1234);
-      const login=await req('/api/login',{username:'farmer',password:'farm-password'});assert.equal(login.status,200);assert.equal(login.body.chickens.length,2);assert.equal(login.body.config.withdrawalsEnabled,false);
+      const login=await req('/api/login',{username:'farmer',password:'farm-password'});assert.equal(login.status,200);assert.equal(login.body.chickens.length,0);assert.equal(login.body.config.withdrawalsEnabled,false);
       assert.equal((await req('/api/withdraw',{amount:2000,bank:'VCB',account:'0123456789',holder:'A B'},login.cookie)).status,503);
     });
   } finally {db?.close();await stop();rmSync(temp,{recursive:true,force:true});}

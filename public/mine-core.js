@@ -14,43 +14,89 @@ export const names = [
   ...['da', 'bạc', 'kim cương'].flatMap((m) => ['Mũ', 'Áo', 'Quần', 'Giày'].map((s) => s + ' ' + m)),
 ];
 export const prices = [
-  1, 6, 9, 13, 20, 50, 20, 30, 25, 20, 70, 600, 1500, 700, 400, 1500, 3700, 2800, 1700, 5000, 9000, 8000,
-  4600,
+  1, 6, 9, 13, 20, 3000, 20, 30, 25, 20, 70, 600, 1500, 700, 400, 1500, 3700, 2800, 1700, 5000, 9000,
+  8000, 4600,
 ];
 export const picks = ['Cuốc gỗ', 'Cuốc sắt', 'Cuốc kim cương'],
   cost = [0, 5000, 20000],
   times = [500, 1500, 3000, 4000, 7000, 15000];
 export const colors = ['#a1abc6', '#ff8958', '#e3d8c4', '#ffca32', '#41e9ef', '#eb75ff'];
+export const WIDTH = 40,
+  HEIGHT = 170,
+  FLOOR = 6760,
+  LAYER = 520,
+  PERIOD = 1200000,
+  LEASE = 90000;
+export const epoch = (now) => Math.floor(now / PERIOD);
+export const seedFor = (room, round) => (round * 73 + Number(room) * 397) % 10000;
+export const stock = (p) => (p.starter ?? 20) + (p.bag[6] || 0);
+export function terrain(room, round, layers = [], base = room) {
+  const dug = {},
+    torches = {};
+  for (const layer of layers)
+    if (layer.round === round) {
+      Object.assign(dug, layer.dug);
+      Object.assign(torches, layer.torches);
+    }
+  return { room, round, seed: seedFor(base, round), dug, torches };
+}
+// Each band of 13 rows contains a 5 × 4 cavern and 500 solid cells.
 const thresholds = [
-  [100, 100, 100, 100, 100],
-  [90, 100, 100, 100, 100],
-  [85, 100, 100, 100, 100],
-  [80, 95, 100, 100, 100],
-  [80, 90, 100, 100, 100],
-  [78, 88, 98, 100, 100],
-  [75, 83, 95, 100, 100],
-  [74, 80, 90, 97, 100],
-  [70, 74, 82, 92, 99],
-  [68, 70, 75, 86, 96],
+  [500, 500, 500, 500, 500],
+  [475, 500, 500, 500, 500],
+  [465, 500, 500, 500, 500],
+  [435, 480, 500, 500, 500],
+  [420, 475, 500, 500, 500],
+  [400, 460, 490, 500, 500],
+  [395, 450, 485, 500, 500],
+  [380, 435, 475, 495, 500],
+  [370, 420, 465, 490, 500],
+  [357, 402, 452, 482, 497],
+  [340, 380, 435, 470, 495],
+  [333, 363, 413, 455, 490],
+  [330, 355, 395, 445, 485],
 ];
-// 10 strata, each with a 4x2 cavern. Permuting the 100 solid cells preserves exact quotas.
 export function cave(seed, b) {
-  return ((seed + 17 * b * b) % 6) + 9 * (3 + ((Math.floor(seed / 6) + b * b + 3 * b) % 7)) + 108 * b;
+  return (
+    b * LAYER + ((seed + 17 * b * b) % 36) + 40 * (4 + ((Math.floor(seed / 36) + b * b + 3 * b) % 5))
+  );
 }
 export function ore(seed, i) {
-  const b = Math.floor(i / 108),
-    j = i % 108,
+  if (i >= FLOOR) return 6;
+  if (i < 0) return -1;
+  const b = Math.floor(i / LAYER),
     d = i - cave(seed, b);
-  if (d >= 0 && d <= 12 && d % 9 < 4) return -1;
-  const k = j - (d >= 4 ? 4 : 0) - (d >= 13 ? 4 : 0),
-    r = (k * 37 + seed + 13 * b) % 100;
-  const type = thresholds[b].findIndex((t) => r < t);
-  return type < 0 ? 5 : type;
+  if (d >= 0 && d <= 124 && d % 40 < 5) return -1;
+  const k =
+    (i % LAYER) - 5 * Number(d >= 5) - 5 * Number(d >= 45) - 5 * Number(d >= 85) - 5 * Number(d >= 125);
+  const r = (((k * 137 + seed + 13 * b) % 500) * 173 + (seed % 19) * b) % 500;
+  const t = thresholds[b].findIndex((v) => r < v);
+  // Floors are one-indexed. One candidate per eligible round, never inside a cave.
+  if (seed % 4 === 0 && i === 6440 + (Math.floor(seed / 4) % 320)) return 5;
+  if (t >= 3 || t < 0) {
+    if (i < 5160) return 0;
+    return i >= 5960 && (t === 4 || t < 0) ? 4 : 3;
+  }
+  return t;
 }
-export const empty = (p, i) => i < 0 || i in p.dug || ore(p.seed, i) < 0;
+// A generated cavern stays behind stone until a tunnel touches its perimeter.
+export function seenCave(p, i) {
+  const start = cave(p.seed, Math.floor(i / LAYER));
+  const x = start % 40;
+  for (let n = 0; n < 5; n++) if (start - 40 + n in p.dug || start + 160 + n in p.dug) return true;
+  for (let n = 0; n < 4; n++)
+    if ((x && start + 40 * n - 1 in p.dug) || (x < 35 && start + 40 * n + 5 in p.dug)) return true;
+  return false;
+}
+export const empty = (p, i) => i < FLOOR && (i < 0 || i in p.dug || ore(p.seed, i) < 0);
+export function revealed(p, i) {
+  return i in p.dug || (i >= 0 && empty(p, i) && seenCave(p, i));
+}
 export function start(name, seed, now) {
   return {
     name,
+    starter: 20,
+    room: '',
     seed,
     round: 1,
     dug: {},
@@ -105,17 +151,26 @@ export function apply(p, op, arg, now, trade = '') {
     case 'dig': {
       const i = arg,
         t = ore(p.seed, i);
-      check(i >= 0 && i < 1080 && !empty(p, i), 'Ô đã trống.');
+      check(i >= 0 && Number.isInteger(i) && i < FLOOR && !empty(p, i), 'Ô đã trống.');
       check(t <= [1, 3, 5][p.pick], 'Cần ' + picks[t <= 3 ? 1 : 2] + ' để đào ' + names[t] + '.');
       n.dug = { ...p.dug, [i]: true };
       n.bag[t] = (p.bag[t] || 0) + 1;
       n.last = now;
-      if (Object.keys(n.dug).length === 1000) {
-        n.dug = {};
-        n.coins += 20;
-        n.round++;
-        n.seed = (p.seed + 73) % 10000;
-      }
+      if (Object.keys(n.dug).length === 6500) n.coins += 20;
+      break;
+    }
+    case 'torch': {
+      check(
+        Number.isInteger(arg) && arg >= 0 && arg < FLOOR && empty(p, arg),
+        'Hãy chọn ô trống trong mỏ.',
+      );
+      check(!p.torches?.[arg], 'Ô này đã có đuốc.');
+      check(stock(p) > 0, 'Đã hết đuốc. Mua thêm tại quầy Đồ dùng.');
+      if (n.starter > 0) n.starter--;
+      else if (n.bag[6] === 1) delete n.bag[6];
+      else n.bag[6]--;
+      n.torches = { ...p.torches, [arg]: true };
+      n.last = now;
       break;
     }
     case 'sell': {
@@ -147,7 +202,7 @@ export function apply(p, op, arg, now, trade = '') {
       break;
     }
     case 'use':
-      check(arg >= 6 && arg <= 10, 'Vật phẩm không hợp lệ.');
+      check(arg >= 7 && arg <= 10, 'Vật phẩm không hợp lệ.');
       take(1);
       if (arg === 10) n.energy = now;
       break;
