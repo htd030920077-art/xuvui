@@ -57,7 +57,7 @@
 .miner-name{max-width:460px;margin:auto;background:linear-gradient(white,white) padding-box;border-top:6px solid #574877}
 .miner-name:before{content:'';display:block;aspect-ratio:2;background:center/cover url('./mine.svg');border-radius:13px;margin-bottom:14px}
 @media(max-width:950px){.mine-grid:not([hidden]){display:block;max-width:460px;margin:auto}.console{margin-bottom:14px}}
-@media(max-width:680px){.arcade{grid-template-columns:1fr;gap:16px}.game-card>span{padding:14px 16px}.game-card b{font-size:12px;padding:10px;position:absolute;right:12px;top:50%;transform:translateY(-50%);margin:0}.game-card img{aspect-ratio:2.45}.mine-title h1{font-size:17px}.mine-title{font-size:12px}#view-mine{margin:0 -8px}.mine-title{padding:0 6px}.vitals span,.depth{font-size:11px}}
+@media(max-width:680px){.arcade{grid-template-columns:1fr;gap:16px}.game-card>span{padding:14px 16px}.game-card b{font-size:12px;padding:10px 16px;margin-top:12px}.game-card img{aspect-ratio:2.45}.mine-title h1{font-size:17px}.mine-title{font-size:12px}#view-mine{margin:0 -8px}.mine-title{padding:0 6px}.vitals span,.depth{font-size:11px}}
 /* A landscape playfield even on browsers without Orientation Lock. */
 body.in-pit{overflow:hidden;overscroll-behavior:none;background:#101224}
 body.in-pit :is(.sidebar,.topbar,.main-footer,#service-notice,#toast),#view-mine.playing>.mine-title{display:none!important}

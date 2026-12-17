@@ -27,15 +27,24 @@ test('Lobby, slow mode, trading, idle exit, friends, direct chat and shared mine
  }`,
     }),
   );
+  await page.route('**/api/state', (r) => r.fulfill({ status: 404, body: '' }));
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'xuvui.test.google',
+      JSON.stringify({ uid: 'A', displayName: 'Mây', email: 'may@example.test' }),
+    ),
+  );
+  await page.route('**/public/firestore-farm.js*', (r) =>
+    r.fulfill({
+      contentType: 'text/javascript',
+      body: `export function createFirestoreFarm(){
+     return {mine:{uid:'A'},load:async()=>({provider:'firestore',user:{id:'A',display_name:'Mây',coins:0,created_at:Date.now()},serverTime:Date.now(),ledger:[],withdrawals:[]})}
+    }`,
+    }),
+  );
   await page.goto('/');
-  await page.evaluate(async () => {
-    const { mountMine } = await import('/public/mine.js?v=10');
-    document.querySelector('#view-home').hidden = true;
-    const view = document.querySelector('#view-mine');
-    view.hidden = false;
-    mountMine(view, { uid: 'A' }, null, () => {}, true);
-  });
-  await page.locator('#community-open').click();
+  await expect(page.locator('#farmer-id')).toHaveText('A');
+  await page.locator('[data-action="mine?hall"]').click();
   await expect(page.locator('#online-count')).toContainText('2/100');
   await page.screenshot({ path: info.outputPath('hall.png') });
   await page.locator('#hall-members button').click();

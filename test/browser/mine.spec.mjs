@@ -4,6 +4,15 @@ test('Arcade, trial mine, pick, sale and local save', async ({ page }, info) => 
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await expect(page.locator('.game-card')).toHaveCount(1);
+  expect(
+    await page
+      .locator('.game-card')
+      .evaluate(
+        (c) =>
+          c.querySelector('p').getBoundingClientRect().bottom <=
+          c.querySelector('b').getBoundingClientRect().top,
+      ),
+  ).toBe(true);
   await page.locator('[data-action=mine]').click();
   const name = page.getByLabel('Tên thợ mỏ');
   await name.fill('Thợ123');
@@ -106,6 +115,15 @@ test('Landscape, portrait fallback, light and map, giftcode and return to main l
   await page.locator('.mine-bar a').click();
   await expect(page.locator('#view-home')).toBeVisible();
   await expect(page.locator('.game-card')).toHaveCount(1);
+  expect(
+    await page
+      .locator('.game-card')
+      .evaluate(
+        (c) =>
+          c.querySelector('p').getBoundingClientRect().bottom <=
+          c.querySelector('b').getBoundingClientRect().top,
+      ),
+  ).toBe(true);
 });
 
 test('A new round clears the shaft and teleports the miner while keeping inventory', async ({
