@@ -49,3 +49,11 @@ export const advertisingConfig = {
 Có thể gửi đối tác mô tả sau để xin xác nhận (bản thảo, chưa gửi cho ai):
 
 > Website của tôi là game đào mỏ miễn phí, đăng nhập Google. Người chơi bán quặng lấy xu. 100 xu = 10 VNĐ và có thể yêu cầu rút ngân hàng. Chúng tôi muốn dùng doanh thu quảng cáo để tài trợ chi trả. Xin xác nhận mô hình này có được chấp thuận không, có cho phép lưu lượng có thưởng hay trả thưởng bằng tiền cho video không, và cần SDK/xác minh máy chủ nào. Chúng tôi sẽ không yêu cầu người chơi bấm quảng cáo hoặc tạo lượt xem giả.
+
+## Tệp Monetag do chủ website cung cấp
+
+Tệp `sw.js` tại gốc dự án là service worker do chủ website gửi cho zone `12534541`, dùng domain `5gvci.com`. Nội dung được giữ nguyên, gồm lệnh tải mã từ nhà cung cấp. Trên GitHub Pages, đường dẫn công khai là <https://htd030920077-art.github.io/xuvui/sw.js>.
+
+Việc có tệp này chưa tự đăng ký service worker, xin quyền thông báo hoặc phát quảng cáo. Chủ trang cần lấy thêm mã nhúng từ vị trí quảng cáo tương ứng trong bảng điều khiển Monetag. Khi tích hợp mã nhúng, cấu hình đường dẫn service worker theo thư mục `/xuvui/` và kiểm tra theo hướng dẫn của nhà cung cấp. Không đặt tệp ở `/sw.js` của tên miền vì website này nằm trong thư mục dự án.
+
+Tệp này được phục vụ trực tiếp bởi GitHub Pages. Máy chủ Node dùng cho kiểm thử cục bộ chưa bật quảng cáo Monetag. Không có thao tác cộng xu hoặc thay đổi dữ liệu Firebase trong thay đổi này.
