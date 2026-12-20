@@ -79,6 +79,13 @@ export function mountMine(root, cloud, login, refresh, signed) {
  <dialog id="social"></dialog>
  <dialog id="camp"><div class="dialog-header"><h2>Trại thợ mỏ</h2><button id="camp-close" class="close" aria-label="Đóng trại">×</button></div>
  <div class="mine-side"><div class="booth"><div id="npc-menu"></div><div id="equipment"></div><button id="mine-sound" aria-pressed="false">Âm thanh · Tắt</button></div>
+ <section id="ad-reward" class="booth" aria-labelledby="ad-reward-title">
+ <small class="reward-label">QUÀ TIẾP TẾ</small><h3 id="ad-reward-title">Xem quảng cáo, nhận vật phẩm</h3>
+ <p>Hoàn tất một lượt xem để nhận trọn bộ vật phẩm dưới đây.</p>
+ <ul id="ad-reward-items" aria-label="Phần thưởng mỗi lượt"></ul>
+ <button type="button" id="watch-rewarded-ad" disabled aria-describedby="ad-reward-status">Xem quảng cáo nhận quà</button>
+ <p id="ad-reward-status" role="status">Sắp mở · Quảng cáo nhận quà chưa sẵn sàng.</p>
+ </section>
  <p id="chat-status" role="status"></p>
  <details class="booth"><summary>Quặng hiếm</summary><p>Vàng từ tầng 130 · Kim cương từ tầng 150 · Rainbow từ tầng 162. Mỗi lượt mỏ có thể có tối đa một Rainbow, bán được 3.000 xu. Chỉ những vách đã đào tới mới lộ quặng.</p></details>
  <details class="booth"><summary>Cách chơi &amp; sinh tồn</summary>
@@ -95,6 +102,15 @@ export function mountMine(root, cloud, login, refresh, signed) {
     err = $('#mine-error'),
     canvas = $('#pit'),
     ctx = canvas.getContext('2d');
+  // Display only until a rewarded provider and verified server-side claims are integrated.
+  // Never grant these supplies from a timer, a click or a browser completion flag.
+  for (const [id, label] of [[6, '3 đuốc'], [8, '1 bánh mì'], [9, '1 nước lọc']]) {
+    const item = el('li');
+    const art = icon(id);
+    art.setAttribute('aria-hidden', 'true');
+    item.append(art, el('span', label));
+    $('#ad-reward-items').append(item);
+  }
   let store = cloud ? mineStore(cloud) : null,
     game,
     p,

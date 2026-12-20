@@ -290,3 +290,13 @@ body.in-pit :is(.sidebar,.topbar,.main-footer,#service-notice,#toast),#view-mine
 #view-friends .panel { min-width: 0; overflow-wrap: anywhere; }
 #invite-link { width: 100%; margin: 12px 0; }
 #share-invite { margin-top: 10px; }
+
+/* Rewarded supply pack stays unavailable until verified ad completion is supported. */
+#camp #ad-reward{background:linear-gradient(125deg,#f0f6e6,#e9f2ee);border:1px solid #d1e1cf;padding:16px;border-radius:16px}
+#ad-reward .reward-label{color:#527149;font-size:10px;font-weight:800;letter-spacing:1.5px}
+#ad-reward h3{margin:3px 0 8px;font-size:18px;line-height:1.35}
+#ad-reward-items{display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:14px 0;list-style:none}
+#ad-reward-items li{display:flex;align-items:center;gap:5px;background:#ffffffc9;border:1px solid #dce7d8;padding:7px 9px;border-radius:11px;font-size:13px;font-weight:600}
+#ad-reward-items canvas{width:30px;height:30px;image-rendering:pixelated}
+#view-mine #watch-rewarded-ad:disabled{width:100%;background:#d6dfd4;color:#4c5f51;opacity:1;cursor:not-allowed;box-shadow:none}
+#ad-reward-status{margin-bottom:0}

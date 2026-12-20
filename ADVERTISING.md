@@ -57,3 +57,10 @@ Tệp `sw.js` tại gốc dự án là service worker do chủ website gửi cho
 Việc có tệp này chưa tự đăng ký service worker, xin quyền thông báo hoặc phát quảng cáo. Chủ trang cần lấy thêm mã nhúng từ vị trí quảng cáo tương ứng trong bảng điều khiển Monetag. Khi tích hợp mã nhúng, cấu hình đường dẫn service worker theo thư mục `/xuvui/` và kiểm tra theo hướng dẫn của nhà cung cấp. Không đặt tệp ở `/sw.js` của tên miền vì website này nằm trong thư mục dự án.
 
 Tệp này được phục vụ trực tiếp bởi GitHub Pages. Máy chủ Node dùng cho kiểm thử cục bộ chưa bật quảng cáo Monetag. Không có thao tác cộng xu hoặc thay đổi dữ liệu Firebase trong thay đổi này.
+
+
+## Gói vật phẩm từ quảng cáo nhận thưởng
+
+Trong Trại thợ mỏ có mục Quà tiếp tế hiển thị gói gồm 3 đuốc (ID 6), 1 bánh mì (ID 8) và 1 nước lọc (ID 9, cùng vật phẩm Nước khoáng trong cửa hàng). Mỗi lượt xem hợp lệ sau này nhận cả ba món. Chủ website chưa có mã Rewarded nên nút đang vô hiệu hóa và ghi rõ chưa sẵn sàng. Đây mới là phần giao diện, chưa phát quảng cáo hay cộng vật phẩm.
+
+Để bật, cần nhà cung cấp xác nhận hỗ trợ Rewarded cho website này và cung cấp SDK cùng phương thức xác minh hoàn thành phía máy chủ. Việc cấp vật phẩm phải thực hiện một lần cho mỗi lượt hợp lệ, liên kết với tài khoản, đồng thời kiểm tra chỗ trống trong balo. Người đóng sớm hoặc gặp lỗi quảng cáo không được nhận quà. Không dùng đếm ngược hay giá trị localStorage làm bằng chứng đã xem. Tệp sw.js hiện có không đủ để kích hoạt chức năng này.
