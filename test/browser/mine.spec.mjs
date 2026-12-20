@@ -41,6 +41,10 @@ test('Arcade, trial mine, pick, sale and local save', async ({ page }, info) => 
   await page.reload();
   await expect(page.locator('#purse')).toContainText('1 xu');
   await page.locator('#camp-open').click();
+  await expect(page.locator('#ad-reward-items')).toHaveText('3 đuốc1 bánh mì1 nước lọc');
+  await expect(page.locator('#watch-rewarded-ad')).toBeDisabled();
+  await expect(page.locator('#ad-reward-status')).toContainText('chưa sẵn sàng');
+  await page.screenshot({path:info.outputPath('supply-pack.png')});
   await page.locator('#npc-menu').getByText('Cuốc').click();
   await expect(page.locator('#booth-dialog')).toContainText('Cuốc kim cương');
   expect(errors).toEqual([]);
